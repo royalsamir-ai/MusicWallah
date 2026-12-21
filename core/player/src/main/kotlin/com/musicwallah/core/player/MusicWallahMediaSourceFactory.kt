@@ -7,7 +7,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
@@ -54,12 +56,16 @@ class MusicWallahMediaSourceFactory @Inject constructor(
     private val preferencesStore: PlayerPreferencesStore,
 ) : MediaSource.Factory {
 
-    private val baseHttpFactory: DataSource.Factory = OkHttpDataSource.Factory(okHttpClient)
+    private val rawOkHttpFactory: DataSource.Factory = OkHttpDataSource.Factory(okHttpClient)
         .setDefaultRequestProperties(
             mapOf(
                 "Accept" to "*/*",
             ),
         )
+
+    private val baseHttpFactory: DataSource.Factory = DataSource.Factory {
+        ChunkedRangeDataSource(rawOkHttpFactory.createDataSource())
+    }
 
     private fun headersForStreamUrl(url: String): Map<String, String> {
         val client = runCatching { Uri.parse(url).getQueryParameter("c").orEmpty() }.getOrDefault("")
@@ -75,6 +81,16 @@ class MusicWallahMediaSourceFactory @Inject constructor(
             )
             client.startsWith("IOS", ignoreCase = true) -> mapOf(
                 "User-Agent" to "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            )
+            client.equals("MWEB", ignoreCase = true) -> mapOf(
+                "User-Agent" to "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+                "Origin" to "https://m.youtube.com",
+                "Referer" to "https://m.youtube.com/",
+            )
+            client.equals("WEB_REMIX", ignoreCase = true) -> mapOf(
+                "User-Agent" to "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+                "Origin" to "https://music.youtube.com",
+                "Referer" to "https://music.youtube.com/",
             )
             else -> mapOf(
                 "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -249,5 +265,126 @@ class MusicWallahMediaSourceFactory @Inject constructor(
         } else {
             defaultDelegate.createMediaSource(mediaItem)
         }
+    }
+}
+
+/**
+ * Wraps OkHttpDataSource to split unbounded Range requests (Range: bytes=0-) into bounded
+ * 512 KiB chunks for googlevideo.com ANDROID/IOS URLs, which reject unbounded Range headers
+ * with HTTP 403.
+ */
+@OptIn(UnstableApi::class)
+private class ChunkedRangeDataSource(
+    private val upstream: DataSource,
+) : DataSource {
+
+    private var baseSpec: DataSpec? = null
+    private var chunkedMode: Boolean = false
+    private var currentPos: Long = 0L
+    private var requestedEnd: Long = Long.MAX_VALUE
+    private var totalContentLength: Long = C.LENGTH_UNSET.toLong()
+    private var chunkBytesRead: Long = 0L
+    private var currentChunkLimit: Long = 0L
+
+    override fun addTransferListener(transferListener: TransferListener) {
+        upstream.addTransferListener(transferListener)
+    }
+
+    override fun open(dataSpec: DataSpec): Long {
+        val host = dataSpec.uri.host.orEmpty()
+        val client = runCatching { dataSpec.uri.getQueryParameter("c").orEmpty() }.getOrDefault("")
+        val needsChunking = host.contains("googlevideo.com", ignoreCase = true) &&
+            (client.equals("ANDROID", ignoreCase = true) || client.equals("IOS", ignoreCase = true)) &&
+            (dataSpec.length == C.LENGTH_UNSET.toLong() || dataSpec.length > CHUNK_SIZE)
+
+        if (!needsChunking) {
+            chunkedMode = false
+            return upstream.open(dataSpec)
+        }
+
+        chunkedMode = true
+        baseSpec = dataSpec
+        currentPos = dataSpec.position
+        requestedEnd = if (dataSpec.length == C.LENGTH_UNSET.toLong()) {
+            Long.MAX_VALUE
+        } else {
+            dataSpec.position + dataSpec.length
+        }
+        totalContentLength = C.LENGTH_UNSET.toLong()
+        openNextChunk()
+
+        return if (dataSpec.length != C.LENGTH_UNSET.toLong()) {
+            dataSpec.length
+        } else if (totalContentLength > 0L) {
+            (totalContentLength - dataSpec.position).coerceAtLeast(0L)
+        } else {
+            C.LENGTH_UNSET.toLong()
+        }
+    }
+
+    private fun openNextChunk(): Long {
+        val spec = baseSpec ?: throw IOException("ChunkedRangeDataSource missing baseSpec")
+        val remainingRequested = if (requestedEnd == Long.MAX_VALUE) CHUNK_SIZE else (requestedEnd - currentPos)
+        val remainingTotal = if (totalContentLength > 0L) (totalContentLength - currentPos) else CHUNK_SIZE
+        val len = minOf(CHUNK_SIZE, remainingRequested, remainingTotal)
+        if (len <= 0L) return 0L
+
+        currentChunkLimit = len
+        chunkBytesRead = 0L
+        val chunkSpec = spec.buildUpon()
+            .setPosition(currentPos)
+            .setLength(len)
+            .build()
+        val openedLen = upstream.open(chunkSpec)
+        parseTotalFromHeaders()
+        return openedLen
+    }
+
+    private fun parseTotalFromHeaders() {
+        val contentRange = upstream.responseHeaders["Content-Range"]?.firstOrNull()
+            ?: upstream.responseHeaders["content-range"]?.firstOrNull()
+            ?: return
+        val totalStr = contentRange.substringAfter('/', "").trim()
+        val parsed = totalStr.toLongOrNull()
+        if (parsed != null && parsed > 0L) {
+            totalContentLength = parsed
+        }
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        if (!chunkedMode) return upstream.read(buffer, offset, length)
+        if (length == 0) return 0
+
+        var read = upstream.read(buffer, offset, length)
+        if (read == C.RESULT_END_OF_INPUT) {
+            runCatching { upstream.close() }
+            if (currentPos >= requestedEnd) return C.RESULT_END_OF_INPUT
+            if (totalContentLength > 0L && currentPos >= totalContentLength) return C.RESULT_END_OF_INPUT
+            if (chunkBytesRead < currentChunkLimit) return C.RESULT_END_OF_INPUT
+
+            val nextLen = openNextChunk()
+            if (nextLen == 0L) return C.RESULT_END_OF_INPUT
+            read = upstream.read(buffer, offset, length)
+        }
+
+        if (read > 0) {
+            currentPos += read
+            chunkBytesRead += read
+        }
+        return read
+    }
+
+    override fun getUri(): Uri? = upstream.uri
+
+    override fun getResponseHeaders(): Map<String, List<String>> = upstream.responseHeaders
+
+    override fun close() {
+        chunkedMode = false
+        baseSpec = null
+        upstream.close()
+    }
+
+    companion object {
+        private const val CHUNK_SIZE = 512L * 1024L
     }
 }

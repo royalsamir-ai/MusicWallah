@@ -366,7 +366,11 @@ internal object InnerTubeParser {
         return null
     }
 
-    fun parsePlayerStreamBundle(root: JsonObject, fallbackVideoId: String): StreamBundle? {
+    fun parsePlayerStreamBundle(
+        root: JsonObject,
+        fallbackVideoId: String,
+        urlDecoder: ((rawUrl: String?, signatureCipher: String?) -> String?)? = null,
+    ): StreamBundle? {
         val streamingData = root.obj("streamingData") ?: return null
         val details = root.obj("videoDetails")
         val videoId = details.str("videoId") ?: fallbackVideoId
@@ -386,7 +390,13 @@ internal object InnerTubeParser {
         val videoStreams = mutableListOf<VideoStreamOption>()
 
         adaptive.forEach { fmt ->
-            val url = fmt.str("url") ?: return@forEach // skip ciphered URLs here; NewPipe decodes those
+            val rawUrl = fmt.str("url")
+            val cipher = fmt.str("signatureCipher") ?: fmt.str("cipher")
+            val url = if (urlDecoder != null) {
+                urlDecoder(rawUrl, cipher)
+            } else {
+                rawUrl
+            } ?: return@forEach
             val mime = fmt.str("mimeType").orEmpty()
             val itag = fmt.int("itag") ?: 0
             val bitrate = fmt.int("bitrate") ?: 0
@@ -422,7 +432,13 @@ internal object InnerTubeParser {
         }
 
         muxed.forEach { fmt ->
-            val url = fmt.str("url") ?: return@forEach
+            val rawUrl = fmt.str("url")
+            val cipher = fmt.str("signatureCipher") ?: fmt.str("cipher")
+            val url = if (urlDecoder != null) {
+                urlDecoder(rawUrl, cipher)
+            } else {
+                rawUrl
+            } ?: return@forEach
             val mime = fmt.str("mimeType").orEmpty()
             videoStreams.add(
                 VideoStreamOption(

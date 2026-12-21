@@ -24,6 +24,8 @@ import javax.inject.Singleton
 data class PoTokenBundle(
     val poToken: String,
     val visitorData: String?,
+    val clientName: String = "MWEB",
+    val clientVersion: String? = null,
     val harvestedAtMs: Long = System.currentTimeMillis(),
 ) {
     fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean =
@@ -35,10 +37,10 @@ data class PoTokenBundle(
 }
 
 /**
- * On-device Chromium WebView PoToken harvester (zero external server).
- * Loads music.youtube.com/watch?v=... off-screen with images blocked and hooks
- * fetch/XHR to capture the BotGuard-signed poToken + visitorData generated natively
- * by YouTube's own player script, then destroys the WebView immediately.
+ * On-device Chromium WebView BotGuard PoToken harvester (zero external server).
+ * Loads m.youtube.com/watch?v=... in a 1x1 resumed WebView, hooks fetch (both URL+init
+ * and Request objects) and XHR, triggers Play if needed, and captures the native
+ * BotGuard-signed poToken + visitorData + clientName/Version before destroying the WebView.
  */
 @Singleton
 class WebViewPoTokenHarvester @Inject constructor(
@@ -83,11 +85,21 @@ class WebViewPoTokenHarvester @Inject constructor(
             (function() {
                 if (window.__mwPoHooked) return;
                 window.__mwPoHooked = true;
-                function inspectPayload(url, body) {
+                function inspectText(url, text) {
                     try {
                         if (!url || String(url).indexOf('/youtubei/v1/player') === -1) return;
-                        if (typeof body === 'string' && body.indexOf('poToken') !== -1) {
-                            MwPoBridge.onPlayerRequest(body);
+                        if (typeof text === 'string' && text.indexOf('poToken') !== -1) {
+                            MwPoBridge.onPlayerRequest(text);
+                        }
+                    } catch (e) {}
+                }
+                function inspectBody(url, body) {
+                    try {
+                        if (!url || String(url).indexOf('/youtubei/v1/player') === -1 || !body) return;
+                        if (typeof body === 'string') {
+                            inspectText(url, body);
+                        } else if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) {
+                            inspectText(url, new TextDecoder('utf-8').decode(body));
                         }
                     } catch (e) {}
                 }
@@ -96,8 +108,15 @@ class WebViewPoTokenHarvester @Inject constructor(
                     window.fetch = function(input, init) {
                         try {
                             var url = (typeof input === 'string') ? input : (input && input.url);
-                            var body = init && init.body;
-                            inspectPayload(url, body);
+                            if (url && String(url).indexOf('/youtubei/v1/player') !== -1) {
+                                if (init && init.body) {
+                                    inspectBody(url, init.body);
+                                } else if (typeof Request !== 'undefined' && input instanceof Request) {
+                                    input.clone().text().then(function(txt) {
+                                        inspectText(url, txt);
+                                    }).catch(function() {});
+                                }
+                            }
                         } catch (e) {}
                         return origFetch.apply(this, arguments);
                     };
@@ -109,9 +128,20 @@ class WebViewPoTokenHarvester @Inject constructor(
                     return origOpen.apply(this, arguments);
                 };
                 XMLHttpRequest.prototype.send = function(body) {
-                    inspectPayload(this.__mwUrl, body);
+                    inspectBody(this.__mwUrl, body);
                     return origSend.apply(this, arguments);
                 };
+            })();
+        """.trimIndent()
+
+        val triggerPlayJs = """
+            (function() {
+                try {
+                    var btn = document.querySelector('.ytp-large-play-button, button[aria-label*="Play"], .player-controls-content button');
+                    if (btn) btn.click();
+                    var v = document.querySelector('video');
+                    if (v) { v.muted = true; v.play().catch(function(){}); }
+                } catch (e) {}
             })();
         """.trimIndent()
 
@@ -126,12 +156,18 @@ class WebViewPoTokenHarvester @Inject constructor(
                         ?.jsonPrimitive?.content
                         ?.takeIf { it.isNotBlank() }
                         ?: return
-                    val vd = root["context"]
-                        ?.jsonObject?.get("client")
-                        ?.jsonObject?.get("visitorData")
-                        ?.jsonPrimitive?.content
-                        ?.takeIf { it.isNotBlank() }
-                    resultDeferred.complete(PoTokenBundle(poToken = pot, visitorData = vd))
+                    val client = root["context"]?.jsonObject?.get("client")?.jsonObject
+                    val vd = client?.get("visitorData")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    val cName = client?.get("clientName")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() } ?: "MWEB"
+                    val cVer = client?.get("clientVersion")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+                    resultDeferred.complete(
+                        PoTokenBundle(
+                            poToken = pot,
+                            visitorData = vd,
+                            clientName = cName,
+                            clientVersion = cVer,
+                        ),
+                    )
                 }
             }
         }
@@ -147,8 +183,9 @@ class WebViewPoTokenHarvester @Inject constructor(
                         settings.loadsImagesAutomatically = false
                         settings.blockNetworkImage = true
                         settings.cacheMode = WebSettings.LOAD_DEFAULT
-                        settings.userAgentString =
-                            "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                        settings.userAgentString = MWEB_USER_AGENT
+                        layout(0, 0, 1, 1)
+                        onResume()
                         addJavascriptInterface(bridge, "MwPoBridge")
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
@@ -157,21 +194,24 @@ class WebViewPoTokenHarvester @Inject constructor(
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 view?.evaluateJavascript(hookJs, null)
+                                view?.postDelayed({ view.evaluateJavascript(triggerPlayJs, null) }, 800L)
+                                view?.postDelayed({ view.evaluateJavascript(triggerPlayJs, null) }, 2_200L)
                             }
                         }
                     }
                     webView = wv
-                    wv.loadUrl("https://music.youtube.com/watch?v=$videoId")
+                    wv.loadUrl("https://m.youtube.com/watch?v=$videoId")
                 }.onFailure {
                     resultDeferred.complete(null)
                 }
             }
-            withTimeoutOrNull(9_000L) {
+            withTimeoutOrNull(12_000L) {
                 resultDeferred.await()
             }
         } finally {
             withContext(mainDispatcher) {
                 runCatching {
+                    webView?.onPause()
                     webView?.stopLoading()
                     webView?.loadUrl("about:blank")
                     webView?.removeJavascriptInterface("MwPoBridge")
@@ -179,5 +219,10 @@ class WebViewPoTokenHarvester @Inject constructor(
                 }
             }
         }
+    }
+
+    companion object {
+        const val MWEB_USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
     }
 }

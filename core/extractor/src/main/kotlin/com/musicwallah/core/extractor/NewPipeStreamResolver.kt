@@ -1,5 +1,6 @@
 package com.musicwallah.core.extractor
 
+import android.net.Uri
 import com.musicwallah.core.common.IoDispatcher
 import com.musicwallah.core.model.AudioStreamOption
 import com.musicwallah.core.model.StreamBundle
@@ -16,6 +17,7 @@ import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
 import org.schabi.newpipe.extractor.stream.StreamType
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -142,6 +144,50 @@ class NewPipeStreamResolver @Inject constructor(
                 expiresAtEpochMs = expiryEpochMs,
             )
         }
+    }
+
+    suspend fun getSignatureTimestamp(videoId: String): Int = withContext(ioDispatcher) {
+        ensureInitialized()
+        YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId)
+    }
+
+    fun decodeHtml5StreamUrl(
+        videoId: String,
+        rawUrl: String?,
+        signatureCipher: String?,
+    ): String? {
+        ensureInitialized()
+        val resolvedBase = if (!rawUrl.isNullOrBlank()) {
+            rawUrl
+        } else if (!signatureCipher.isNullOrBlank()) {
+            val params = parseQueryParams(signatureCipher)
+            val baseUrl = params["url"] ?: return null
+            val obfSig = params["s"] ?: return null
+            val sp = params["sp"] ?: "signature"
+            val sig = runCatching {
+                YoutubeJavaScriptPlayerManager.deobfuscateSignature(videoId, obfSig)
+            }.getOrNull() ?: return null
+            val sep = if (baseUrl.contains('?')) '&' else '?'
+            "$baseUrl$sep${Uri.encode(sp)}=${Uri.encode(sig)}"
+        } else {
+            return null
+        }
+        return runCatching {
+            YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, resolvedBase)
+        }.getOrDefault(resolvedBase)
+    }
+
+    private fun parseQueryParams(query: String): Map<String, String> {
+        val map = mutableMapOf<String, String>()
+        query.split('&').forEach { part ->
+            val eq = part.indexOf('=')
+            if (eq > 0) {
+                val key = Uri.decode(part.substring(0, eq))
+                val value = Uri.decode(part.substring(eq + 1))
+                map[key] = value
+            }
+        }
+        return map
     }
 
     private fun extractExpiryFromStreamUrl(url: String?): Long {

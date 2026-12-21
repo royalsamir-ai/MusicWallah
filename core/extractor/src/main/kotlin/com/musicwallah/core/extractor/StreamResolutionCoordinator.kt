@@ -16,9 +16,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Multi-tier on-device stream resolver with single-flight deduplication and
- * on-device WebView BotGuard PoToken harvesting so streams never hit YouTube's
- * 1 MiB 403 cutoff.
+ * Multi-tier on-device stream resolver with single-flight deduplication:
+ *  1. InnerTube ANDROID_VR (fastest, zero WebView, full track when not bot-challenged).
+ *  2. On-device WebView BotGuard PoToken + MWEB/WEB_REMIX + NewPipe JS signature/n decoder
+ *     (bypasses 1 MiB 403 cutoff on bot-challenged music videos like "Gehra Hua").
+ *  3. InnerTube ANDROID (served via ChunkedRangeDataSource).
+ *  4. NewPipeExtractor full page extractor.
+ *  5. Piped public fallback.
  */
 @Singleton
 class StreamResolutionCoordinator @Inject constructor(
@@ -32,6 +36,9 @@ class StreamResolutionCoordinator @Inject constructor(
 ) {
     private val memoryCache = ConcurrentHashMap<String, StreamBundle>()
     private val inFlight = ConcurrentHashMap<String, CompletableDeferred<Result<StreamBundle>>>()
+
+    @Volatile
+    private var cachedVisitorData: String? = null
 
     suspend fun resolve(videoId: String, forceRefresh: Boolean = false): Result<StreamBundle> =
         withContext(ioDispatcher) {
@@ -77,56 +84,68 @@ class StreamResolutionCoordinator @Inject constructor(
     private suspend fun resolveFresh(videoId: String, forcePoHarvest: Boolean): Result<StreamBundle> {
         val errors = mutableListOf<String>()
 
-        // 1. Harvest or reuse cached on-device BotGuard PoToken so googlevideo serves full tracks (>1 MiB)
+        // 1. Fastest path: InnerTube ANDROID_VR (no WebView needed, full track when allowed)
+        runCatching {
+            val vd = cachedVisitorData ?: innerTubeClient.fetchFreshVisitorData()?.also { cachedVisitorData = it }
+            val raw = innerTubeClient.playerAndroidVr(videoId, visitorData = vd)
+            InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
+                ?: error("ANDROID_VR returned no playable formats")
+        }.onSuccess { return Result.success(it) }
+            .onFailure {
+                cachedVisitorData = null
+                errors.add("InnerTube(VR): ${it.message}")
+            }
+
+        // 2. On-device WebView BotGuard PoToken + MWEB/WEB_REMIX + JS sig/n decoder
         val pot = poTokenHarvester.getOrHarvestToken(videoId, forceRefresh = forcePoHarvest)
         if (pot != null) {
             runCatching {
-                val raw = innerTubeClient.playerAndroid(
-                    videoId = videoId,
-                    poToken = pot.poToken,
-                    visitorData = pot.visitorData,
-                )
-                InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
-                    ?: error("ANDROID+poToken returned no playable formats")
+                val sts = newPipeResolver.getSignatureTimestamp(videoId)
+                val raw = if (pot.clientName.equals("WEB_REMIX", ignoreCase = true)) {
+                    innerTubeClient.playerWebRemix(
+                        videoId = videoId,
+                        poToken = pot.poToken,
+                        visitorData = pot.visitorData,
+                        signatureTimestamp = sts,
+                        clientVersion = pot.clientVersion,
+                    )
+                } else {
+                    innerTubeClient.playerMweb(
+                        videoId = videoId,
+                        poToken = pot.poToken,
+                        visitorData = pot.visitorData,
+                        signatureTimestamp = sts,
+                        clientVersion = pot.clientVersion,
+                    )
+                }
+                InnerTubeParser.parsePlayerStreamBundle(raw, videoId) { rawUrl, cipher ->
+                    newPipeResolver.decodeHtml5StreamUrl(videoId, rawUrl, cipher)
+                } ?: error("${pot.clientName}+poToken returned no playable formats")
             }.onSuccess { bundle ->
                 return Result.success(attachPoToken(bundle, pot.poToken))
-            }.onFailure { errors.add("InnerTube(Android+PoT): ${it.message}") }
+            }.onFailure { errors.add("InnerTube(${pot.clientName}+PoT): ${it.message}") }
+        } else {
+            errors.add("WebViewPoToken: timed out")
         }
 
-        // 2. NewPipeExtractor (on-device cipher decoding)
-        newPipeResolver.resolve(videoId)
-            .onSuccess { bundle ->
-                if (bundle.audioStreams.isNotEmpty() || bundle.videoStreams.isNotEmpty() || !bundle.hlsManifestUrl.isNullOrBlank()) {
-                    return Result.success(attachPoToken(bundle, pot?.poToken))
-                }
-            }
-            .onFailure { errors.add("NewPipe: ${it.message}") }
-
-        // 3. Direct InnerTube ANDROID player
+        // 3. Direct InnerTube ANDROID player (paired with ChunkedRangeDataSource)
         runCatching {
             val raw = innerTubeClient.playerAndroid(videoId)
             InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
                 ?: error("ANDROID returned no playable formats")
-        }.onSuccess { return Result.success(attachPoToken(it, pot?.poToken)) }
+        }.onSuccess { return Result.success(it) }
             .onFailure { errors.add("InnerTube(Android): ${it.message}") }
 
-        // 4. Direct InnerTube ANDROID_VR player
-        runCatching {
-            val raw = innerTubeClient.playerAndroidVr(videoId)
-            InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
-                ?: error("ANDROID_VR returned no playable formats")
-        }.onSuccess { return Result.success(attachPoToken(it, pot?.poToken)) }
-            .onFailure { errors.add("InnerTube(VR): ${it.message}") }
+        // 4. NewPipeExtractor (on-device cipher decoding)
+        newPipeResolver.resolve(videoId)
+            .onSuccess { bundle ->
+                if (bundle.audioStreams.isNotEmpty() || bundle.videoStreams.isNotEmpty() || !bundle.hlsManifestUrl.isNullOrBlank()) {
+                    return Result.success(bundle)
+                }
+            }
+            .onFailure { errors.add("NewPipe: ${it.message}") }
 
-        // 5. Direct InnerTube IOS_MUSIC player
-        runCatching {
-            val raw = innerTubeClient.playerIosMusic(videoId)
-            InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
-                ?: error("IOS_MUSIC returned no playable formats")
-        }.onSuccess { return Result.success(attachPoToken(it, pot?.poToken)) }
-            .onFailure { errors.add("InnerTube(iOS): ${it.message}") }
-
-        // 6. Failover: Public Piped API instances
+        // 5. Failover: Public Piped API instances
         pipedFallbackResolver.resolve(videoId)
             .onSuccess { return Result.success(it) }
             .onFailure { errors.add("Piped: ${it.message}") }

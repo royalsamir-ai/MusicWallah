@@ -148,21 +148,49 @@ class InnerTubeClient @Inject constructor(
         )
     }
 
-    suspend fun playerAndroidVr(videoId: String): JsonObject {
+    suspend fun fetchFreshVisitorData(): String? = withContext(ioDispatcher) {
+        runCatching {
+            val req = Request.Builder()
+                .url("https://www.youtube.com/sw.js_data")
+                .header("User-Agent", ANDROID_VR_USER_AGENT)
+                .get()
+                .build()
+            val (code, body) = okHttpClient.executeString(req)
+            if (code !in 200..299) return@runCatching null
+            val match = Regex("\"(Cg[A-Za-z0-9%_-]{20,})\"").find(body)
+                ?: return@runCatching null
+            java.net.URLDecoder.decode(match.groupValues[1], "UTF-8")
+        }.getOrNull()
+    }
+
+    suspend fun playerAndroidVr(videoId: String, visitorData: String? = null): JsonObject {
         val prefs = preferencesStore.snapshot()
         val payload = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
                     put("clientName", "ANDROID_VR")
                     put("clientVersion", "1.61.48")
-                    put("androidSdkVersion", 34)
+                    put("deviceMake", "Oculus")
+                    put("deviceModel", "Quest 3")
+                    put("osName", "Android")
+                    put("osVersion", "12L")
+                    put("androidSdkVersion", 32)
                     put("hl", prefs.languageCode)
                     put("gl", prefs.countryCode)
+                    if (!visitorData.isNullOrBlank()) {
+                        put("visitorData", visitorData)
+                    }
                 }
             }
             put("videoId", videoId)
             put("contentCheckOk", true)
             put("racyCheckOk", true)
+        }
+        val headers = buildMap {
+            put("User-Agent", ANDROID_VR_USER_AGENT)
+            put("X-YouTube-Client-Name", "28")
+            put("X-YouTube-Client-Version", "1.61.48")
+            if (!visitorData.isNullOrBlank()) put("X-Goog-Visitor-Id", visitorData)
         }
         return postJson(
             url = "$YOUTUBE_API_BASE/player?prettyPrint=false",
@@ -170,11 +198,107 @@ class InnerTubeClient @Inject constructor(
             useMusicOrigin = false,
             useAuth = false,
             includeWebHeaders = false,
-            extraHeaders = mapOf(
-                "User-Agent" to ANDROID_VR_USER_AGENT,
-                "X-YouTube-Client-Name" to "28",
-                "X-YouTube-Client-Version" to "1.61.48",
-            ),
+            extraHeaders = headers,
+        )
+    }
+
+    suspend fun playerMweb(
+        videoId: String,
+        poToken: String,
+        visitorData: String?,
+        signatureTimestamp: Int,
+        clientVersion: String? = null,
+    ): JsonObject {
+        val prefs = preferencesStore.snapshot()
+        val ver = clientVersion?.takeIf { it.isNotBlank() } ?: MWEB_CLIENT_VERSION
+        val payload = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "MWEB")
+                    put("clientVersion", ver)
+                    put("hl", prefs.languageCode)
+                    put("gl", prefs.countryCode)
+                    if (!visitorData.isNullOrBlank()) put("visitorData", visitorData)
+                }
+            }
+            put("videoId", videoId)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+            putJsonObject("playbackContext") {
+                putJsonObject("contentPlaybackContext") {
+                    put("signatureTimestamp", signatureTimestamp)
+                }
+            }
+            putJsonObject("serviceIntegrityDimensions") {
+                put("poToken", poToken)
+            }
+        }
+        val headers = buildMap {
+            put("User-Agent", WebViewPoTokenHarvester.MWEB_USER_AGENT)
+            put("Origin", "https://m.youtube.com")
+            put("X-Origin", "https://m.youtube.com")
+            put("Referer", "https://m.youtube.com/watch?v=$videoId")
+            put("X-YouTube-Client-Name", "2")
+            put("X-YouTube-Client-Version", ver)
+            if (!visitorData.isNullOrBlank()) put("X-Goog-Visitor-Id", visitorData)
+        }
+        return postJson(
+            url = "https://m.youtube.com/youtubei/v1/player?prettyPrint=false",
+            payload = payload,
+            useMusicOrigin = false,
+            useAuth = false,
+            includeWebHeaders = false,
+            extraHeaders = headers,
+        )
+    }
+
+    suspend fun playerWebRemix(
+        videoId: String,
+        poToken: String,
+        visitorData: String?,
+        signatureTimestamp: Int,
+        clientVersion: String? = null,
+    ): JsonObject {
+        val prefs = preferencesStore.snapshot()
+        val ver = clientVersion?.takeIf { it.isNotBlank() } ?: WEB_REMIX_VERSION
+        val payload = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", ver)
+                    put("hl", prefs.languageCode)
+                    put("gl", prefs.countryCode)
+                    if (!visitorData.isNullOrBlank()) put("visitorData", visitorData)
+                }
+            }
+            put("videoId", videoId)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+            putJsonObject("playbackContext") {
+                putJsonObject("contentPlaybackContext") {
+                    put("signatureTimestamp", signatureTimestamp)
+                }
+            }
+            putJsonObject("serviceIntegrityDimensions") {
+                put("poToken", poToken)
+            }
+        }
+        val headers = buildMap {
+            put("User-Agent", WebViewPoTokenHarvester.MWEB_USER_AGENT)
+            put("Origin", AuthHeaderBuilder.MUSIC_ORIGIN)
+            put("X-Origin", AuthHeaderBuilder.MUSIC_ORIGIN)
+            put("Referer", "${AuthHeaderBuilder.MUSIC_ORIGIN}/watch?v=$videoId")
+            put("X-YouTube-Client-Name", "67")
+            put("X-YouTube-Client-Version", ver)
+            if (!visitorData.isNullOrBlank()) put("X-Goog-Visitor-Id", visitorData)
+        }
+        return postJson(
+            url = "$MUSIC_API_BASE/player?prettyPrint=false",
+            payload = payload,
+            useMusicOrigin = true,
+            useAuth = true,
+            includeWebHeaders = false,
+            extraHeaders = headers,
         )
     }
 
@@ -356,6 +480,7 @@ class InnerTubeClient @Inject constructor(
         private const val MUSIC_API_BASE = "https://music.youtube.com/youtubei/v1"
         private const val YOUTUBE_API_BASE = "https://www.youtube.com/youtubei/v1"
         private const val WEB_REMIX_VERSION = "1.20261201.01.00"
+        private const val MWEB_CLIENT_VERSION = "2.20261218.00.00"
         private const val ANDROID_CLIENT_VERSION = "20.10.38"
         private const val ANDROID_USER_AGENT =
             "com.google.android.youtube/20.10.38 (Linux; U; Android 15; en_US) gzip"
