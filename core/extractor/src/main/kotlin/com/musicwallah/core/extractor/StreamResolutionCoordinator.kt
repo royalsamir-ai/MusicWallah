@@ -74,7 +74,7 @@ class StreamResolutionCoordinator @Inject constructor(
     private suspend fun resolveFresh(videoId: String): Result<StreamBundle> {
         val errors = mutableListOf<String>()
 
-        // 1. Primary: NewPipeExtractor (on-device Rhino cipher decoding, best Opus/AAC + 1080p)
+        // 1. Primary: NewPipeExtractor (on-device stream extraction with cipher decoding)
         newPipeResolver.resolve(videoId)
             .onSuccess { bundle ->
                 if (bundle.audioStreams.isNotEmpty() || bundle.videoStreams.isNotEmpty() || !bundle.hlsManifestUrl.isNullOrBlank()) {
@@ -83,7 +83,15 @@ class StreamResolutionCoordinator @Inject constructor(
             }
             .onFailure { errors.add("NewPipe: ${it.message}") }
 
-        // 2. Secondary: Direct InnerTube ANDROID_VR player
+        // 2. Secondary: Direct InnerTube ANDROID player
+        runCatching {
+            val raw = innerTubeClient.playerAndroid(videoId)
+            InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
+                ?: error("ANDROID returned no playable formats")
+        }.onSuccess { return Result.success(it) }
+            .onFailure { errors.add("InnerTube(Android): ${it.message}") }
+
+        // 3. Tertiary: Direct InnerTube ANDROID_VR player
         runCatching {
             val raw = innerTubeClient.playerAndroidVr(videoId)
             InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
@@ -91,7 +99,7 @@ class StreamResolutionCoordinator @Inject constructor(
         }.onSuccess { return Result.success(it) }
             .onFailure { errors.add("InnerTube(VR): ${it.message}") }
 
-        // 3. Tertiary: Direct InnerTube IOS_MUSIC player
+        // 4. Quaternary: Direct InnerTube IOS_MUSIC player
         runCatching {
             val raw = innerTubeClient.playerIosMusic(videoId)
             InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
@@ -99,7 +107,7 @@ class StreamResolutionCoordinator @Inject constructor(
         }.onSuccess { return Result.success(it) }
             .onFailure { errors.add("InnerTube(iOS): ${it.message}") }
 
-        // 4. Failover: Public Piped API instances
+        // 5. Failover: Public Piped API instances
         pipedFallbackResolver.resolve(videoId)
             .onSuccess { return Result.success(it) }
             .onFailure { errors.add("Piped: ${it.message}") }

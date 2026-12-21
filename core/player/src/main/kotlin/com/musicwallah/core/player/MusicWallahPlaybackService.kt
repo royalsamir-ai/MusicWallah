@@ -394,7 +394,13 @@ class MusicWallahPlaybackService : MediaSessionService() {
             if (retriedVideoIds.add(videoId)) {
                 appScope.launch {
                     streamResolverRepository.invalidateCache(videoId)
-                    switchActiveItemSourceAsync(exo, mode, subLang, forceRefresh = true)
+                    switchActiveItemSourceAsync(exo, mode, subLang, forceRefresh = true, autoPlay = true)
+                }
+            } else if (mode == PlaybackMode.MUSIC_VIDEO_1080P) {
+                // Automatic graceful fallback: if adaptive 1080p video cannot decode/merge, keep music playing in Audio Mode
+                appScope.launch {
+                    preferencesStore.setPlaybackMode(PlaybackMode.AUDIO_ONLY)
+                    switchActiveItemSourceAsync(exo, PlaybackMode.AUDIO_ONLY, null, forceRefresh = true, autoPlay = true)
                 }
             }
         }
@@ -461,12 +467,14 @@ class MusicWallahPlaybackService : MediaSessionService() {
         targetMode: PlaybackMode,
         subtitleLang: String?,
         forceRefresh: Boolean,
+        autoPlay: Boolean = false,
     ) {
         val (index, current, videoId, resumePosition, wasPlaying) = withContext(mainDispatcher) {
             val idx = exo.currentMediaItemIndex
             val cur = exo.currentMediaItem ?: return@withContext null
             val vid = cur.mediaId.takeIf { it.isNotBlank() } ?: return@withContext null
-            Tuple5(idx, cur, vid, exo.currentPosition.coerceAtLeast(0L), exo.playWhenReady)
+            val shouldPlay = autoPlay || exo.playWhenReady || exo.playerError != null
+            Tuple5(idx, cur, vid, exo.currentPosition.coerceAtLeast(0L), shouldPlay)
         } ?: return
 
         val prefs = preferencesStore.snapshot()
@@ -537,6 +545,7 @@ class MusicWallahPlaybackService : MediaSessionService() {
                 exo.seekTo(index, resumePosition)
                 exo.prepare()
                 exo.playWhenReady = wasPlaying
+                if (wasPlaying) exo.play()
             }
         }
     }

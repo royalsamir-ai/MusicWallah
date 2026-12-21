@@ -57,12 +57,32 @@ class MusicWallahMediaSourceFactory @Inject constructor(
     private val baseHttpFactory: DataSource.Factory = OkHttpDataSource.Factory(okHttpClient)
         .setDefaultRequestProperties(
             mapOf(
-                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
                 "Accept" to "*/*",
-                "Origin" to "https://www.youtube.com",
-                "Referer" to "https://www.youtube.com/",
             ),
         )
+
+    private fun headersForStreamUrl(url: String): Map<String, String> {
+        val client = runCatching { Uri.parse(url).getQueryParameter("c").orEmpty() }.getOrDefault("")
+        return when {
+            client.startsWith("ANDROID_VR", ignoreCase = true) -> mapOf(
+                "User-Agent" to "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            )
+            client.startsWith("ANDROID", ignoreCase = true) -> mapOf(
+                "User-Agent" to "com.google.android.youtube/20.10.38 (Linux; U; Android 15; en_US) gzip",
+            )
+            client.startsWith("IOS_MUSIC", ignoreCase = true) -> mapOf(
+                "User-Agent" to "com.google.ios.youtubemusic/7.21.50 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)",
+            )
+            client.startsWith("IOS", ignoreCase = true) -> mapOf(
+                "User-Agent" to "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            )
+            else -> mapOf(
+                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Origin" to "https://www.youtube.com",
+                "Referer" to "https://www.youtube.com/",
+            )
+        }
+    }
 
     private val _lastResolvedStream = MutableStateFlow<ActiveStreamSnapshot?>(null)
     val lastResolvedStream: StateFlow<ActiveStreamSnapshot?> = _lastResolvedStream.asStateFlow()
@@ -103,9 +123,22 @@ class MusicWallahMediaSourceFactory @Inject constructor(
 
             dataSpec.buildUpon()
                 .setUri(Uri.parse(resolvedUrl))
+                .setHttpRequestHeaders(headersForStreamUrl(resolvedUrl))
                 .build()
         },
     )
+
+    private fun directFactoryForUrl(url: String): ProgressiveMediaSource.Factory {
+        val dsFactory = ResolvingDataSource.Factory(
+            baseHttpFactory,
+            ResolvingDataSource.Resolver { dataSpec ->
+                dataSpec.buildUpon()
+                    .setHttpRequestHeaders(headersForStreamUrl(dataSpec.uri.toString()))
+                    .build()
+            },
+        )
+        return ProgressiveMediaSource.Factory(dsFactory)
+    }
 
     private val defaultDelegate = DefaultMediaSourceFactory(resolvingDataSourceFactory)
     private val directProgressiveFactory = ProgressiveMediaSource.Factory(baseHttpFactory)
@@ -160,7 +193,7 @@ class MusicWallahMediaSourceFactory @Inject constructor(
             val sources = mutableListOf<MediaSource>()
 
             sources.add(
-                directProgressiveFactory.createMediaSource(
+                directFactoryForUrl(videoUrl).createMediaSource(
                     MediaItem.Builder()
                         .setUri(Uri.parse(videoUrl))
                         .setMimeType(videoMime)
@@ -170,7 +203,7 @@ class MusicWallahMediaSourceFactory @Inject constructor(
 
             if (isVideoOnly && !audioUrl.isNullOrBlank()) {
                 sources.add(
-                    directProgressiveFactory.createMediaSource(
+                    directFactoryForUrl(audioUrl).createMediaSource(
                         MediaItem.Builder()
                             .setUri(Uri.parse(audioUrl))
                             .setMimeType(extras.getString(PlayerConstants.EXTRA_RESOLVED_AUDIO_MIME))
@@ -200,7 +233,7 @@ class MusicWallahMediaSourceFactory @Inject constructor(
 
         // Fast-path if pre-resolved audio URL is attached
         if (!audioUrl.isNullOrBlank()) {
-            return directProgressiveFactory.createMediaSource(
+            return directFactoryForUrl(audioUrl).createMediaSource(
                 MediaItem.Builder()
                     .setMediaId(mediaItem.mediaId)
                     .setUri(Uri.parse(audioUrl))

@@ -275,46 +275,52 @@ fun NowPlayingScreen(
 
             Spacer(Modifier.height(10.dp))
 
-            // Quick Glass Style Switcher Pills (defaults to Apple Music Liquid Glass)
+            // Quick Glass Style Switcher Pills — all 4 fit cleanly on one row with zero clipping
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PlayerStyle.entries.forEach { styleOption ->
                     val selected = playerStyle == styleOption
                     val chipShape = RoundedCornerShape(999.dp)
+                    val shortLabel = when (styleOption) {
+                        PlayerStyle.CLASSIC -> "Classic"
+                        PlayerStyle.MATERIAL_EXPRESSIVE -> "M3"
+                        PlayerStyle.APPLE_MUSIC -> "Glass"
+                        PlayerStyle.SOUNDCLOUD -> "Wave"
+                    }
                     Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .weight(1f)
                             .then(
                                 if (selected) {
                                     Modifier.liquidGlass(
                                         shape = chipShape,
                                         cornerRadius = 999.dp,
-                                        tint = accentPrimary.copy(alpha = 0.22f),
+                                        tint = accentPrimary.copy(alpha = 0.24f),
                                         bottomTint = MwColors.BrandLavenderSoft.copy(alpha = 0.88f),
                                         accentHighlight = accentPrimary,
                                         elevation = 6.dp,
-                                        borderWidth = 1.2.dp,
-                                        sheenAlpha = 0.78f,
+                                        borderWidth = 1.dp,
+                                        sheenAlpha = 0.16f,
                                     )
                                 } else {
                                     Modifier
                                         .clip(chipShape)
-                                        .background(Color.White.copy(alpha = 0.36f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.52f), chipShape)
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.14f), chipShape)
                                 },
                             )
                             .clickable { playerStyle = styleOption }
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                     ) {
                         Text(
-                            text = if (styleOption == PlayerStyle.APPLE_MUSIC) "Apple Glass" else styleOption.label,
+                            text = shortLabel,
                             fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                            color = if (selected) MwColors.BrandInk else MwColors.BrandInkSecondary,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) Color.White else MwColors.InkSecondary,
                             maxLines = 1,
                         )
                     }
@@ -349,11 +355,22 @@ fun NowPlayingScreen(
                                 ),
                                 shape = RoundedCornerShape(22.dp),
                             )
-                            .background(MwColors.BrandInk),
+                            .background(Color.Black),
                     ) {
+                        // Preview artwork beneath TextureView so the video box never flashes black while buffering
+                        AsyncImage(
+                            model = state.backdrop?.animatedCoverUrl ?: track.bestArtwork,
+                            contentDescription = track.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                         AndroidView(
                             factory = { ctx ->
-                                PlayerView(ctx).apply {
+                                (android.view.LayoutInflater.from(ctx).inflate(
+                                    R.layout.mw_texture_player_view,
+                                    null,
+                                    false,
+                                ) as PlayerView).apply {
                                     useController = false
                                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                                     player = controller
@@ -368,6 +385,20 @@ fun NowPlayingScreen(
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
+                        if (state.isBuffering) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color(0x66000000)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    color = MwColors.Accent,
+                                    strokeWidth = 3.dp,
+                                    modifier = Modifier.size(34.dp),
+                                )
+                            }
+                        }
                         IconButton(
                             onClick = viewModel::openSubtitles,
                             modifier = Modifier
@@ -467,8 +498,8 @@ fun NowPlayingScreen(
                             if (streamBadge.isNotBlank()) {
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = Color.White.copy(alpha = if (isAppleGlass) 0.56f else 0.72f),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.76f)),
+                                    color = Color(0xCC2C2C2E),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                                 ) {
                                     Text(
                                         text = streamBadge,
@@ -522,8 +553,8 @@ fun NowPlayingScreen(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(Color.White.copy(alpha = 0.45f))
-                                .border(1.dp, Color.White.copy(alpha = 0.70f), RoundedCornerShape(999.dp))
+                                .background(Color(0xCC2C2C2E))
+                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -721,7 +752,7 @@ fun NowPlayingScreen(
 
                     Spacer(Modifier.height(12.dp))
 
-                    // Bottom Liquid Glass Action Pills: Lyrics, Save (Fly-to-Download!), Studio, Speed
+                    // Bottom Liquid Glass Action Pills: crisp icon + short label (zero ellipsis on any phone width!)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -729,6 +760,7 @@ fun NowPlayingScreen(
                     ) {
                         GlassActionChip(
                             label = "Lyrics",
+                            icon = Icons.Rounded.MusicNote,
                             onClick = onOpenLyrics,
                             accent = Color.White,
                             modifier = Modifier.weight(1f),
@@ -740,24 +772,25 @@ fun NowPlayingScreen(
                                 downloadMotion?.triggerDownloadWithFly(track, androidx.compose.ui.geometry.Offset.Unspecified)
                             },
                             accent = MwColors.Accent,
-                            modifier = Modifier.weight(0.95f),
+                            modifier = Modifier.weight(1f),
                         )
                         GlassActionChip(
-                            label = "Comments",
+                            label = "Chat",
                             icon = Icons.Rounded.ChatBubbleOutline,
                             onClick = viewModel::openComments,
                             accent = MwColors.InkSecondary,
-                            modifier = Modifier.weight(1.15f),
+                            modifier = Modifier.weight(1f),
                         )
                         GlassActionChip(
                             label = "Studio",
                             icon = Icons.Rounded.Equalizer,
                             onClick = onOpenStudio,
                             accent = Color.White,
-                            modifier = Modifier.weight(0.95f),
+                            modifier = Modifier.weight(1f),
                         )
                         GlassActionChip(
                             label = "${state.playbackSpeed}x",
+                            icon = Icons.Rounded.Refresh,
                             onClick = {
                                 val nextSpeed = when {
                                     state.playbackSpeed < 1.0f -> 1.0f
@@ -769,7 +802,7 @@ fun NowPlayingScreen(
                                 viewModel.setPlaybackSpeed(nextSpeed)
                             },
                             accent = MwColors.InkSecondary,
-                            modifier = Modifier.weight(0.75f),
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -859,10 +892,9 @@ private fun GlassActionChip(
     modifier: Modifier = Modifier,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
-    val shape = RoundedCornerShape(999.dp)
-    Row(
+    val shape = RoundedCornerShape(16.dp)
+    Column(
         modifier = modifier
-            .height(36.dp)
             .clip(shape)
             .background(Color(0x992C2C2E))
             .border(
@@ -871,21 +903,20 @@ private fun GlassActionChip(
                 shape = shape,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (icon != null) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(4.dp))
+            Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(16.dp))
         }
         Text(
             text = label,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.SemiBold,
             color = accent,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }

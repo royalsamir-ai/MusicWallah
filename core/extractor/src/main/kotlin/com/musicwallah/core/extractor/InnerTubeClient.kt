@@ -104,6 +104,30 @@ class InnerTubeClient @Inject constructor(
         )
     }
 
+    suspend fun playerAndroid(videoId: String): JsonObject {
+        val prefs = preferencesStore.snapshot()
+        val payload = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "ANDROID")
+                    put("clientVersion", "20.10.38")
+                    put("androidSdkVersion", 35)
+                    put("hl", prefs.languageCode)
+                    put("gl", prefs.countryCode)
+                }
+            }
+            put("videoId", videoId)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+        }
+        return postJson(
+            url = "$YOUTUBE_API_BASE/player?prettyPrint=false",
+            payload = payload,
+            useMusicOrigin = false,
+            useAuth = false,
+        )
+    }
+
     suspend fun playerAndroidVr(videoId: String): JsonObject {
         val prefs = preferencesStore.snapshot()
         val payload = buildJsonObject {

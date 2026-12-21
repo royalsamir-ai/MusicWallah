@@ -106,8 +106,16 @@ data class StreamBundle(
         val capped = videoStreams.filter { it.height in 144..preset.maxHeight }
         val pool = if (capped.isNotEmpty()) capped else videoStreams
         return pool.sortedWith(
-            compareByDescending<VideoStreamOption> { it.height }
-                .thenByDescending { if (it.mimeType.contains("mp4", ignoreCase = true)) 1 else 0 }
+            // Prefer universally hardware-decoded H.264 (avc1) over AV1/VP9 to avoid black frames on mid-range GPUs
+            compareByDescending<VideoStreamOption> {
+                when {
+                    it.codec.startsWith("avc1", ignoreCase = true) -> 3
+                    it.codec.startsWith("vp09", ignoreCase = true) || it.codec.startsWith("vp9", ignoreCase = true) -> 2
+                    it.mimeType.contains("mp4", ignoreCase = true) && !it.codec.startsWith("av01", ignoreCase = true) -> 2
+                    else -> 1
+                }
+            }
+                .thenByDescending { it.height }
                 .thenByDescending { it.fps }
                 .thenByDescending { it.bitrateBps },
         ).firstOrNull()

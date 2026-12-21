@@ -59,6 +59,7 @@ class PlaybackController @Inject constructor(
     private var controller: MediaController? = null
     private var progressJob: Job? = null
     private var queueSnapshot: MutableList<Track> = mutableListOf()
+    private var pendingPlayRequest: Triple<Track, List<Track>?, Boolean>? = null
 
     init {
         connect()
@@ -77,6 +78,10 @@ class PlaybackController @Inject constructor(
                     mc.addListener(listener)
                     syncFromController(mc)
                     startProgressTicker()
+                    pendingPlayRequest?.let { (t, q, radio) ->
+                        pendingPlayRequest = null
+                        playTrack(t, q, radio)
+                    }
                 },
                 ContextCompat.getMainExecutor(context),
             )
@@ -129,7 +134,9 @@ class PlaybackController @Inject constructor(
         }
 
         val mc = controller
-        if (mc != null) {
+        if (mc == null) {
+            pendingPlayRequest = Triple(track, list, startRadio)
+        } else {
             if (mode == PlaybackMode.MUSIC_VIDEO_1080P) {
                 appScope.launch {
                     val extras = resolveExtrasForMode(track.id, mode, _state.value.selectedSubtitleLang)
@@ -235,7 +242,14 @@ class PlaybackController @Inject constructor(
 
     fun togglePlayPause() {
         val mc = controller ?: return
-        if (mc.isPlaying) mc.pause() else mc.play()
+        if (mc.isPlaying) {
+            mc.pause()
+        } else {
+            if (mc.playbackState == Player.STATE_IDLE && mc.mediaItemCount > 0) {
+                mc.prepare()
+            }
+            mc.play()
+        }
     }
 
     fun seekTo(positionMs: Long) {
@@ -387,17 +401,18 @@ class PlaybackController @Inject constructor(
             }
             val idx = if (matchedIdx >= 0) matchedIdx else (controller?.currentMediaItemIndex ?: -1)
             val track = queueSnapshot.getOrNull(idx) ?: return
+            val isSameTrack = _state.value.currentTrack?.id == track.id
             _state.update {
                 it.copy(
                     currentTrack = track,
                     currentIndex = idx,
-                    durationMs = track.durationMs,
-                    positionMs = 0L,
-                    errorMessage = null,
-                    backdrop = null,
+                    durationMs = if (track.durationMs > 0L) track.durationMs else it.durationMs,
+                    positionMs = if (isSameTrack) it.positionMs else 0L,
+                    errorMessage = if (isSameTrack) it.errorMessage else null,
+                    backdrop = if (isSameTrack) it.backdrop else null,
                 )
             }
-            loadBackdropFor(track)
+            if (!isSameTrack) loadBackdropFor(track)
         }
 
         override fun onPlayerError(error: PlaybackException) {
