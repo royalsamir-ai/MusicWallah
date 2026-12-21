@@ -40,7 +40,7 @@ jobs:
           gradle-version: '9.8.2'
 
       - name: Assemble Debug APK
-        run: gradle :app:assembleDebug --stacktrace --no-daemon
+        run: gradle :app:assembleDebug --continue --stacktrace --no-daemon
 
       - name: Verify APK output
         run: ls -lh app/build/outputs/apk/debug/*.apk

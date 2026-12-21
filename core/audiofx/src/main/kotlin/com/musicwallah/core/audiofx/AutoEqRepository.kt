@@ -87,12 +87,13 @@ class AutoEqRepository @Inject constructor(
 
     suspend fun fetchAndResolveProfile(profile: AutoEqProfile): Result<AutoEqProfile> =
         withContext(ioDispatcher) {
-            if (profile.isBuiltIn || profile.relativePath.isNullOrBlank()) {
+            val relPath = profile.relativePath
+            if (profile.isBuiltIn || relPath.isNullOrBlank()) {
                 return@withContext Result.success(profile)
             }
             runCatching {
                 val safeName = profile.name.replace("/", "_")
-                val encodedRel = profile.relativePath.split("/")
+                val encodedRel = relPath.split("/")
                     .joinToString("/") { URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
                 val parametricUrl = "$AUTOEQ_RESULTS_BASE/$encodedRel/${URLEncoder.encode("$safeName ParametricEQ.txt", "UTF-8").replace("+", "%20")}"
                 val (pCode, pBody) = okHttpClient.executeString(Request.Builder().url(parametricUrl).get().build())
