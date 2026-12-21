@@ -90,13 +90,13 @@ class MwFeedbackController(private val context: Context) {
         )
     }
 
-    fun setHapticsEnabled(enabled: Boolean) {
+    fun updateHapticsEnabled(enabled: Boolean) {
         hapticsEnabled = enabled
         prefs.edit().putBoolean(KEY_HAPTICS, enabled).apply()
         if (enabled) hapticTick()
     }
 
-    fun setSoundEnabled(enabled: Boolean) {
+    fun updateSoundEnabled(enabled: Boolean) {
         soundEnabled = enabled
         prefs.edit().putBoolean(KEY_SOUND, enabled).apply()
         if (enabled) playUiSound(UiSoundKind.POP)

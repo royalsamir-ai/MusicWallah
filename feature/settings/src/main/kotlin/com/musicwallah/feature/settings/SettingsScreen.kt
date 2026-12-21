@@ -141,13 +141,13 @@ fun SettingsScreen(
                             title = "Micro-Haptic Vibration",
                             subtitle = "Subtle tick & impact pulses on press and download",
                             checked = feedback.hapticsEnabled,
-                            onChange = feedback::setHapticsEnabled,
+                            onChange = feedback::updateHapticsEnabled,
                         )
                         SettingToggle(
                             title = "Soft Futuristic UI Sounds",
                             subtitle = if (feedback.soundEnabled) "Audio feedback ON" else "Muted (silent mode)",
                             checked = feedback.soundEnabled,
-                            onChange = feedback::setSoundEnabled,
+                            onChange = feedback::updateSoundEnabled,
                         )
                     }
                 }
