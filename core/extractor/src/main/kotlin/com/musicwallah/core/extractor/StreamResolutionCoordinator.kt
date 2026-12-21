@@ -46,10 +46,12 @@ class StreamResolutionCoordinator @Inject constructor(
                 memoryCache[videoId]?.takeIf { !it.isExpired() }?.let {
                     return@withContext Result.success(it)
                 }
-                readRoomCache(videoId)?.takeIf { !it.isExpired() }?.let { cached ->
-                    memoryCache[videoId] = cached
-                    return@withContext Result.success(cached.copy(engine = StreamSourceEngine.ROOM_CACHE))
-                }
+                readRoomCache(videoId)
+                    ?.takeIf { !it.isExpired() && it.resolvedAtEpochMs >= MIN_VALID_CACHE_EPOCH_MS }
+                    ?.let { cached ->
+                        memoryCache[videoId] = cached
+                        return@withContext Result.success(cached.copy(engine = StreamSourceEngine.ROOM_CACHE))
+                    }
             }
 
             // Single-flight dedupe if ExoPlayer & UI request the same track concurrently
@@ -184,5 +186,10 @@ class StreamResolutionCoordinator @Inject constructor(
             ),
         )
         streamCacheDao.pruneExpired()
+    }
+
+    companion object {
+        // Invalidates any broken pre-Run-18 cached stream URLs on APK upgrade
+        private const val MIN_VALID_CACHE_EPOCH_MS = 1_797_862_500_000L
     }
 }

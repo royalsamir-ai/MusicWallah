@@ -85,6 +85,20 @@ class WebViewPoTokenHarvester @Inject constructor(
             (function() {
                 if (window.__mwPoHooked) return;
                 window.__mwPoHooked = true;
+                function inspectUrlForPot(url) {
+                    try {
+                        if (!url) return;
+                        var s = String(url);
+                        if (s.indexOf('googlevideo.com') === -1 || s.indexOf('pot=') === -1) return;
+                        var u = new URL(s);
+                        var pot = u.searchParams.get('pot');
+                        if (!pot) return;
+                        var vd = (window.ytcfg && window.ytcfg.get) ? window.ytcfg.get('VISITOR_DATA') : null;
+                        var cn = (window.ytcfg && window.ytcfg.get) ? window.ytcfg.get('INNERTUBE_CLIENT_NAME') : 'MWEB';
+                        var cv = (window.ytcfg && window.ytcfg.get) ? window.ytcfg.get('INNERTUBE_CLIENT_VERSION') : null;
+                        MwPoBridge.onDirectPoToken(pot, vd || '', cn || 'MWEB', cv || '');
+                    } catch (e) {}
+                }
                 function inspectText(url, text) {
                     try {
                         if (!url || String(url).indexOf('/youtubei/v1/player') === -1) return;
@@ -108,6 +122,7 @@ class WebViewPoTokenHarvester @Inject constructor(
                     window.fetch = function(input, init) {
                         try {
                             var url = (typeof input === 'string') ? input : (input && input.url);
+                            inspectUrlForPot(url);
                             if (url && String(url).indexOf('/youtubei/v1/player') !== -1) {
                                 if (init && init.body) {
                                     inspectBody(url, init.body);
@@ -125,6 +140,7 @@ class WebViewPoTokenHarvester @Inject constructor(
                 var origSend = XMLHttpRequest.prototype.send;
                 XMLHttpRequest.prototype.open = function(method, url) {
                     this.__mwUrl = url;
+                    inspectUrlForPot(url);
                     return origOpen.apply(this, arguments);
                 };
                 XMLHttpRequest.prototype.send = function(body) {
@@ -137,7 +153,7 @@ class WebViewPoTokenHarvester @Inject constructor(
         val triggerPlayJs = """
             (function() {
                 try {
-                    var btn = document.querySelector('.ytp-large-play-button, button[aria-label*="Play"], .player-controls-content button');
+                    var btn = document.querySelector('.ytp-large-play-button, .ytm-play-button, button[aria-label*="Play"], .player-controls-content button');
                     if (btn) btn.click();
                     var v = document.querySelector('video');
                     if (v) { v.muted = true; v.play().catch(function(){}); }
@@ -146,6 +162,19 @@ class WebViewPoTokenHarvester @Inject constructor(
         """.trimIndent()
 
         val bridge = object {
+            @JavascriptInterface
+            fun onDirectPoToken(pot: String, vd: String, cName: String, cVer: String) {
+                if (resultDeferred.isCompleted || pot.isBlank()) return
+                resultDeferred.complete(
+                    PoTokenBundle(
+                        poToken = pot,
+                        visitorData = vd.takeIf { it.isNotBlank() },
+                        clientName = cName.takeIf { it.isNotBlank() } ?: "MWEB",
+                        clientVersion = cVer.takeIf { it.isNotBlank() },
+                    ),
+                )
+            }
+
             @JavascriptInterface
             fun onPlayerRequest(bodyJson: String) {
                 if (resultDeferred.isCompleted) return
