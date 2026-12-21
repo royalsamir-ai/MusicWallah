@@ -297,7 +297,7 @@ fun LyricsAndAiScreen(
                         }
                     }
                 }
-                item { Spacer(Modifier.height(100.dp)) }
+                item { Spacer(Modifier.height(com.musicwallah.core.ui.LocalGlassBottomPadding.current)) }
             }
         }
     }

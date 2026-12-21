@@ -333,7 +333,7 @@ private fun SoundFxAndEqTab(
 ) {
     val s = fx.settings
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // Real-Time Remix Presets
@@ -573,7 +573,7 @@ private fun LiveMashupTab(
     viewModel: StudioViewModel,
 ) {
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -755,7 +755,7 @@ private fun AutoMixAndSmartTab(
     )
 
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         // DJ Crossfade & AutoMix

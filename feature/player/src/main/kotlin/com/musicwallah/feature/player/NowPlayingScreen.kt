@@ -2,9 +2,17 @@ package com.musicwallah.feature.player
 
 import android.view.ViewGroup
 import androidx.annotation.OptIn
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,9 +22,12 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,8 +53,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,11 +66,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,9 +83,18 @@ import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import com.musicwallah.core.common.Formatters
 import com.musicwallah.core.model.PlaybackMode
+import com.musicwallah.core.model.PlayerStyle
+import com.musicwallah.core.model.RemixPreset
 import com.musicwallah.core.player.RepeatMode
 import com.musicwallah.core.ui.AnimatedBackdropView
+import com.musicwallah.core.ui.AppleMusicGlassScrubber
+import com.musicwallah.core.ui.BeatSpectrumVisualizer
+import com.musicwallah.core.ui.LiquidGlassCard
+import com.musicwallah.core.ui.LiquidGlassPillButton
+import com.musicwallah.core.ui.LiquidGlassPlayOrb
+import com.musicwallah.core.ui.LiquidGlassSegmentedCapsule
 import com.musicwallah.core.ui.MwColors
+import com.musicwallah.core.ui.liquidGlass
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -91,42 +112,95 @@ fun NowPlayingScreen(
     val track = state.currentTrack
     var isDraggingSlider by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-    var playerStyle by remember { mutableStateOf(com.musicwallah.core.model.PlayerStyle.APPLE_MUSIC) }
+    var playerStyle by remember { mutableStateOf(PlayerStyle.APPLE_MUSIC) }
 
-    val artworkCorner = when (playerStyle) {
-        com.musicwallah.core.model.PlayerStyle.CLASSIC -> 12.dp
-        com.musicwallah.core.model.PlayerStyle.MATERIAL_EXPRESSIVE -> 34.dp
-        com.musicwallah.core.model.PlayerStyle.APPLE_MUSIC -> 24.dp
-        com.musicwallah.core.model.PlayerStyle.SOUNDCLOUD -> 8.dp
-    }
+    var dynamicPrimary by remember(track?.id) { mutableStateOf(MwColors.BrandPinkDeep) }
+    var dynamicSecondary by remember(track?.id) { mutableStateOf(MwColors.BrandLavenderDeep) }
+    val accentPrimary by animateColorAsState(
+        targetValue = dynamicPrimary,
+        animationSpec = tween(900),
+        label = "npAccentPrimary",
+    )
+    val accentSecondary by animateColorAsState(
+        targetValue = dynamicSecondary,
+        animationSpec = tween(900),
+        label = "npAccentSecondary",
+    )
+
+    val artworkCorner by animateDpAsState(
+        targetValue = when (playerStyle) {
+            PlayerStyle.CLASSIC -> 14.dp
+            PlayerStyle.MATERIAL_EXPRESSIVE -> 38.dp
+            PlayerStyle.APPLE_MUSIC -> 28.dp
+            PlayerStyle.SOUNDCLOUD -> 8.dp
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "artworkCorner",
+    )
+
+    // Apple Music breathing artwork scale when playing vs paused
+    val artScale by animateFloatAsState(
+        targetValue = when {
+            playerStyle == PlayerStyle.APPLE_MUSIC && state.isPlaying -> 1.0f
+            playerStyle == PlayerStyle.APPLE_MUSIC && !state.isPlaying -> 0.88f
+            else -> 0.96f
+        },
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow,
+        ),
+        label = "artworkBreathScale",
+    )
+
+    val isAppleGlass = playerStyle == PlayerStyle.APPLE_MUSIC
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MwColors.Obsidian),
     ) {
-        // Canvas / Animated Artwork Backdrop (active only in Audio Mode so zero duplicate video decoders)
+        // Edge-to-edge Canvas MP4 / GPU-blurred Palette Mesh Backdrop
         if (state.playbackMode == PlaybackMode.AUDIO_ONLY) {
             AnimatedBackdropView(
                 canvasVideoUrl = state.backdrop?.canvasVideoUrl,
                 artworkUrl = state.backdrop?.animatedCoverUrl ?: track?.bestArtwork,
                 isPlaying = state.isPlaying,
+                onPaletteColorsExtracted = { p, s ->
+                    dynamicPrimary = p
+                    dynamicSecondary = s
+                },
             )
         }
 
         if (track == null) {
             Column(
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(com.musicwallah.core.ui.R.drawable.brand_mascot_logo),
-                    contentDescription = "Music Wallah",
-                    modifier = Modifier.size(120.dp),
-                )
-                Spacer(Modifier.height(12.dp))
-                Text("Select a track from Home or Search", color = MwColors.BrandInkSecondary, style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = onCollapse) { Text("Back to Music", color = MwColors.BrandPinkDeep) }
+                LiquidGlassCard(cornerRadius = 32.dp) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 32.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(com.musicwallah.core.ui.R.drawable.brand_mascot_logo),
+                            contentDescription = "Music Wallah",
+                            modifier = Modifier.size(116.dp),
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Select a track from Home or Search",
+                            color = MwColors.BrandInkSecondary,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        TextButton(onClick = onCollapse) {
+                            Text("Back to Music", color = MwColors.BrandPinkDeep, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
             return@Box
         }
@@ -134,46 +208,117 @@ fun NowPlayingScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 10.dp),
         ) {
-            // Top Bar: Collapse + Audio/Video Segmented Pill + Queue
+            // Subtle iOS-style glass drag handle indicator
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 8.dp)
+                    .width(42.dp)
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MwColors.BrandInk.copy(alpha = 0.22f)),
+            )
+
+            // Top Chrome: Circular Liquid Glass Collapse + Sliding Song/Video Capsule + Queue
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                IconButton(onClick = onCollapse) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, "Collapse player", tint = MwColors.BrandInk, modifier = Modifier.size(30.dp))
-                }
-
-                // Seamless Audio ↔ 1080p Music Video Switcher
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MwColors.GlassFill,
-                    border = BorderStroke(1.dp, MwColors.GlassBorder),
+                LiquidGlassPillButton(
+                    onClick = onCollapse,
+                    size = 44.dp,
+                    accentHighlight = accentPrimary,
                 ) {
-                    Row(modifier = Modifier.padding(4.dp)) {
-                        ModeChip(
-                            label = "Song",
-                            icon = Icons.Rounded.MusicNote,
-                            selected = state.playbackMode == PlaybackMode.AUDIO_ONLY,
-                            onClick = { viewModel.switchPlaybackMode(PlaybackMode.AUDIO_ONLY) },
-                        )
-                        ModeChip(
-                            label = "Video",
-                            icon = Icons.Rounded.Videocam,
-                            selected = state.playbackMode == PlaybackMode.MUSIC_VIDEO_1080P,
-                            onClick = { viewModel.switchPlaybackMode(PlaybackMode.MUSIC_VIDEO_1080P) },
-                        )
-                    }
+                    Icon(
+                        Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Collapse player",
+                        tint = MwColors.BrandInk,
+                        modifier = Modifier.size(26.dp),
+                    )
                 }
 
-                IconButton(onClick = viewModel::openQueue) {
-                    Icon(Icons.Rounded.QueueMusic, "Up next queue", tint = MwColors.BrandInk)
+                LiquidGlassSegmentedCapsule(
+                    labels = listOf("Song", "Video"),
+                    icons = listOf(Icons.Rounded.MusicNote, Icons.Rounded.Videocam),
+                    selectedIndex = if (state.playbackMode == PlaybackMode.AUDIO_ONLY) 0 else 1,
+                    onSelect = { idx ->
+                        viewModel.switchPlaybackMode(
+                            if (idx == 0) PlaybackMode.AUDIO_ONLY else PlaybackMode.MUSIC_VIDEO_1080P,
+                        )
+                    },
+                    activeColor = accentPrimary,
+                    modifier = Modifier.width(188.dp),
+                    height = 42.dp,
+                )
+
+                LiquidGlassPillButton(
+                    onClick = viewModel::openQueue,
+                    size = 44.dp,
+                    accentHighlight = accentSecondary,
+                ) {
+                    Icon(
+                        Icons.Rounded.QueueMusic,
+                        contentDescription = "Up next queue",
+                        tint = MwColors.BrandInk,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(10.dp))
+
+            // Quick Glass Style Switcher Pills (defaults to Apple Music Liquid Glass)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PlayerStyle.entries.forEach { styleOption ->
+                    val selected = playerStyle == styleOption
+                    val chipShape = RoundedCornerShape(999.dp)
+                    Box(
+                        modifier = Modifier
+                            .then(
+                                if (selected) {
+                                    Modifier.liquidGlass(
+                                        shape = chipShape,
+                                        cornerRadius = 999.dp,
+                                        tint = accentPrimary.copy(alpha = 0.22f),
+                                        bottomTint = MwColors.BrandLavenderSoft.copy(alpha = 0.88f),
+                                        accentHighlight = accentPrimary,
+                                        elevation = 6.dp,
+                                        borderWidth = 1.2.dp,
+                                        sheenAlpha = 0.78f,
+                                    )
+                                } else {
+                                    Modifier
+                                        .clip(chipShape)
+                                        .background(Color.White.copy(alpha = 0.36f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.52f), chipShape)
+                                },
+                            )
+                            .clickable { playerStyle = styleOption }
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            text = if (styleOption == PlayerStyle.APPLE_MUSIC) "Apple Glass" else styleOption.label,
+                            fontSize = 11.sp,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = if (selected) MwColors.BrandInk else MwColors.BrandInkSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
 
             // Artwork or Live 1080p Music Video Surface
             Box(
@@ -187,7 +332,20 @@ fun NowPlayingScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
-                            .clip(RoundedCornerShape(18.dp))
+                            .shadow(
+                                elevation = 24.dp,
+                                shape = RoundedCornerShape(22.dp),
+                                ambientColor = accentPrimary.copy(alpha = 0.34f),
+                                spotColor = accentSecondary.copy(alpha = 0.34f),
+                            )
+                            .clip(RoundedCornerShape(22.dp))
+                            .border(
+                                width = 1.5.dp,
+                                brush = Brush.linearGradient(
+                                    listOf(Color.White.copy(alpha = 0.85f), accentSecondary.copy(alpha = 0.45f)),
+                                ),
+                                shape = RoundedCornerShape(22.dp),
+                            )
                             .background(MwColors.BrandInk),
                     ) {
                         AndroidView(
@@ -211,38 +369,68 @@ fun NowPlayingScreen(
                             onClick = viewModel::openSubtitles,
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(6.dp)
+                                .padding(8.dp)
                                 .background(Color(0x99000000), CircleShape),
                         ) {
                             Icon(
                                 Icons.Rounded.ClosedCaption,
                                 "Subtitles",
-                                tint = if (state.selectedSubtitleLang != null) MwColors.AccentGold else Color.White,
+                                tint = if (state.selectedSubtitleLang != null) MwColors.BrandButter else Color.White,
                             )
                         }
                     }
                 } else {
-                    AsyncImage(
-                        model = state.backdrop?.animatedCoverUrl ?: track.bestArtwork,
-                        contentDescription = track.title,
-                        contentScale = ContentScale.Crop,
+                    val artShape = RoundedCornerShape(artworkCorner)
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.92f)
+                            .fillMaxWidth(if (isAppleGlass) 0.90f else 0.86f)
                             .aspectRatio(1f)
-                            .shadow(24.dp, RoundedCornerShape(artworkCorner))
-                            .clip(RoundedCornerShape(artworkCorner))
+                            .graphicsLayer {
+                                scaleX = artScale
+                                scaleY = artScale
+                            }
+                            .shadow(
+                                elevation = if (state.isPlaying) 30.dp else 14.dp,
+                                shape = artShape,
+                                ambientColor = accentPrimary.copy(alpha = 0.36f),
+                                spotColor = accentSecondary.copy(alpha = 0.40f),
+                            )
+                            .clip(artShape)
                             .background(MwColors.SurfaceElevated)
                             .clickable {
-                                val all = com.musicwallah.core.model.PlayerStyle.entries
+                                val all = PlayerStyle.entries
                                 playerStyle = all[(all.indexOf(playerStyle) + 1) % all.size]
                             },
-                    )
+                    ) {
+                        AsyncImage(
+                            model = state.backdrop?.animatedCoverUrl ?: track.bestArtwork,
+                            contentDescription = track.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        // Subtle crystalline glass rim around hero artwork
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .border(
+                                    width = if (isAppleGlass) 1.5.dp else 1.dp,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = if (isAppleGlass) 0.72f else 0.40f),
+                                            Color.Transparent,
+                                            accentPrimary.copy(alpha = 0.35f),
+                                        ),
+                                    ),
+                                    shape = artShape,
+                                ),
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Quality / Resolver Badge
+            // Quality / DSP Pill Badge
             val streamBadge = buildString {
                 state.activeAudioStream?.let { a ->
                     append(if (a.isOpus) "OPUS" else "AAC")
@@ -253,214 +441,338 @@ fun NowPlayingScreen(
                 }
                 if (fx.estimatedBpm > 0f) append(" • ${fx.estimatedBpm.toInt()} BPM")
                 if (fx.settings.spatial8dEnabled) append(" • 8D")
-                if (fx.settings.remixPreset != com.musicwallah.core.model.RemixPreset.OFF) {
+                if (fx.settings.remixPreset != RemixPreset.OFF) {
                     append(" • ${fx.settings.remixPreset.label}")
                 }
                 if (fx.isCrossfading) append(" • CROSSFADING")
-                append(" • ${playerStyle.label}")
-            }
-            if (streamBadge.isNotBlank()) {
-                Text(
-                    text = streamBadge,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MwColors.AccentGold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-            fx.lastSkippedLabel?.let { skipMsg ->
-                Surface(color = MwColors.BrandButterSoft, shape = RoundedCornerShape(8.dp)) {
-                    Text(
-                        text = skipMsg,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MwColors.AccentGold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
             }
 
-            // Track Metadata
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MwColors.BrandInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = track.artistDisplay,
-                style = MaterialTheme.typography.titleMedium,
-                color = MwColors.BrandInkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            state.errorMessage?.let { err ->
-                Spacer(Modifier.height(8.dp))
-                Surface(
-                    color = MwColors.BrandBlush,
-                    border = BorderStroke(1.dp, MwColors.BrandPinkDeep),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
+            val controlDeck: @Composable () -> Unit = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = if (isAppleGlass) 16.dp else 4.dp,
+                            vertical = if (isAppleGlass) 14.dp else 4.dp,
+                        ),
                 ) {
+                    if (streamBadge.isNotBlank() || fx.lastSkippedLabel != null) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (streamBadge.isNotBlank()) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color.White.copy(alpha = if (isAppleGlass) 0.56f else 0.72f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.76f)),
+                                ) {
+                                    Text(
+                                        text = streamBadge,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = accentSecondary,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                            fx.lastSkippedLabel?.let { skipMsg ->
+                                Surface(color = MwColors.BrandButterSoft, shape = RoundedCornerShape(999.dp)) {
+                                    Text(
+                                        text = skipMsg,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MwColors.BrandHoney,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    // Track Metadata + Quick Likes Pill
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(err, color = MwColors.BrandInk, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        IconButton(onClick = viewModel::retryStream) {
-                            Icon(Icons.Rounded.Refresh, "Retry", tint = MwColors.BrandPinkDeep)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MwColors.BrandInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = track.artistDisplay,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MwColors.BrandInkSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        // Subtle translucent Likes & Dislikes micro-pill
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color.White.copy(alpha = 0.45f))
+                                .border(1.dp, Color.White.copy(alpha = 0.70f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.ThumbUp, null, tint = accentPrimary, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text(
+                                    extra.dislikeStats?.let { Formatters.formatCompactCount(it.likes) } ?: "—",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MwColors.BrandInk,
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.ThumbDown, null, tint = MwColors.BrandInkSecondary, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text(
+                                    extra.dislikeStats?.let { Formatters.formatCompactCount(it.dislikes) } ?: "—",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MwColors.BrandInkSecondary,
+                                )
+                            }
                         }
                     }
-                }
-            }
 
-            Spacer(Modifier.height(10.dp))
+                    state.errorMessage?.let { err ->
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            color = MwColors.BrandBlush,
+                            border = BorderStroke(1.dp, MwColors.BrandPinkDeep),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    err,
+                                    color = MwColors.BrandInk,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = viewModel::retryStream) {
+                                    Icon(Icons.Rounded.Refresh, "Retry", tint = MwColors.BrandPinkDeep)
+                                }
+                            }
+                        }
+                    }
 
-            // Phase 6: Beat-Synced Spectrum Visualizer
-            com.musicwallah.core.ui.BeatSpectrumVisualizer(
-                isPlaying = state.isPlaying,
-                bpm = fx.estimatedBpm.takeIf { it > 0f } ?: 120f,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp),
-            )
+                    Spacer(Modifier.height(10.dp))
 
-            // Seek Slider
-            val shownProgress = if (isDraggingSlider) dragFraction else state.progress
-            Slider(
-                value = shownProgress,
-                onValueChange = {
-                    isDraggingSlider = true
-                    dragFraction = it
-                },
-                onValueChangeFinished = {
-                    isDraggingSlider = false
-                    viewModel.seekTo((dragFraction * state.durationMs).toLong())
-                },
-                colors = SliderDefaults.colors(
-                    thumbColor = MwColors.BrandInk,
-                    activeTrackColor = MwColors.BrandPinkDeep,
-                    inactiveTrackColor = MwColors.BrandLavenderSoft,
-                ),
-            )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    Formatters.formatDuration(if (isDraggingSlider) (dragFraction * state.durationMs).toLong() else state.positionMs),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MwColors.TextSecondary,
-                )
-                Text(
-                    if (track.isLive) "LIVE" else Formatters.formatDuration(state.durationMs),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (track.isLive) MwColors.LiveBadge else MwColors.TextSecondary,
-                )
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // Transport Controls
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                IconButton(onClick = viewModel::toggleShuffle) {
-                    Icon(
-                        Icons.Rounded.Shuffle,
-                        "Shuffle",
-                        tint = if (state.shuffleEnabled) MwColors.AccentCrimson else MwColors.TextSecondary,
+                    // Beat-Synced Spectrum Visualizer tinted by song Palette
+                    BeatSpectrumVisualizer(
+                        isPlaying = state.isPlaying,
+                        bpm = fx.estimatedBpm.takeIf { it > 0f } ?: 120f,
+                        accentPrimary = accentPrimary.copy(alpha = 0.85f),
+                        accentSecondary = accentSecondary.copy(alpha = 0.85f),
+                        barCount = if (playerStyle == PlayerStyle.SOUNDCLOUD) 40 else 30,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (playerStyle == PlayerStyle.SOUNDCLOUD) 40.dp else 28.dp),
                     )
-                }
-                IconButton(onClick = viewModel::skipPrevious) {
-                    Icon(Icons.Rounded.SkipPrevious, "Previous", tint = MwColors.BrandInk, modifier = Modifier.size(38.dp))
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = MwColors.BrandPinkDeep,
-                    border = BorderStroke(2.dp, MwColors.BrandInk),
-                    modifier = Modifier
-                        .size(70.dp)
-                        .clickable { viewModel.togglePlayPause() },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (state.isBuffering) {
-                            CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
-                        } else {
+
+                    Spacer(Modifier.height(4.dp))
+
+                    // Elastic Apple Music Fluid Capsule Scrubber
+                    val shownProgress = if (isDraggingSlider) dragFraction else state.progress
+                    AppleMusicGlassScrubber(
+                        progress = shownProgress,
+                        activePrimary = accentPrimary,
+                        activeSecondary = accentSecondary,
+                        onSeekStart = { isDraggingSlider = true },
+                        onSeekChange = {
+                            isDraggingSlider = true
+                            dragFraction = it
+                        },
+                        onSeekFinish = { frac ->
+                            isDraggingSlider = false
+                            viewModel.seekTo((frac * state.durationMs).toLong())
+                        },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            Formatters.formatDuration(
+                                if (isDraggingSlider) (dragFraction * state.durationMs).toLong() else state.positionMs,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MwColors.BrandInkSecondary,
+                        )
+                        Text(
+                            if (track.isLive) "LIVE" else Formatters.formatDuration(state.durationMs),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (track.isLive) MwColors.LiveBadge else MwColors.BrandInkSecondary,
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Floating Glass Transport Controls
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        IconButton(onClick = viewModel::toggleShuffle) {
                             Icon(
-                                imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = "Play/Pause",
-                                tint = Color.White,
-                                modifier = Modifier.size(38.dp),
+                                Icons.Rounded.Shuffle,
+                                "Shuffle",
+                                tint = if (state.shuffleEnabled) accentPrimary else MwColors.BrandInkSecondary,
+                            )
+                        }
+                        if (isAppleGlass) {
+                            LiquidGlassPillButton(
+                                onClick = viewModel::skipPrevious,
+                                size = 50.dp,
+                                accentHighlight = accentPrimary,
+                            ) {
+                                Icon(Icons.Rounded.SkipPrevious, "Previous", tint = MwColors.BrandInk, modifier = Modifier.size(30.dp))
+                            }
+                            LiquidGlassPlayOrb(
+                                onClick = viewModel::togglePlayPause,
+                                size = 74.dp,
+                                accentPrimary = accentPrimary,
+                                accentSecondary = accentSecondary,
+                            ) {
+                                if (state.isBuffering) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 3.dp,
+                                        modifier = Modifier.size(30.dp),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = "Play/Pause",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(40.dp),
+                                    )
+                                }
+                            }
+                            LiquidGlassPillButton(
+                                onClick = viewModel::skipNext,
+                                size = 50.dp,
+                                accentHighlight = accentSecondary,
+                            ) {
+                                Icon(Icons.Rounded.SkipNext, "Next", tint = MwColors.BrandInk, modifier = Modifier.size(30.dp))
+                            }
+                        } else {
+                            IconButton(onClick = viewModel::skipPrevious) {
+                                Icon(Icons.Rounded.SkipPrevious, "Previous", tint = MwColors.BrandInk, modifier = Modifier.size(38.dp))
+                            }
+                            Surface(
+                                shape = if (playerStyle == PlayerStyle.MATERIAL_EXPRESSIVE) RoundedCornerShape(24.dp) else CircleShape,
+                                color = accentPrimary,
+                                border = BorderStroke(2.dp, MwColors.BrandInk),
+                                modifier = Modifier
+                                    .size(70.dp)
+                                    .clickable { viewModel.togglePlayPause() },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (state.isBuffering) {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 3.dp,
+                                            modifier = Modifier.size(30.dp),
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                            contentDescription = "Play/Pause",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(38.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(onClick = viewModel::skipNext) {
+                                Icon(Icons.Rounded.SkipNext, "Next", tint = MwColors.BrandInk, modifier = Modifier.size(38.dp))
+                            }
+                        }
+                        IconButton(onClick = viewModel::cycleRepeatMode) {
+                            Icon(
+                                imageVector = if (state.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                contentDescription = "Repeat",
+                                tint = if (state.repeatMode != RepeatMode.OFF) accentPrimary else MwColors.BrandInkSecondary,
                             )
                         }
                     }
-                }
-                IconButton(onClick = viewModel::skipNext) {
-                    Icon(Icons.Rounded.SkipNext, "Next", tint = MwColors.BrandInk, modifier = Modifier.size(38.dp))
-                }
-                IconButton(onClick = viewModel::cycleRepeatMode) {
-                    Icon(
-                        imageVector = if (state.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                        contentDescription = "Repeat",
-                        tint = if (state.repeatMode != RepeatMode.OFF) MwColors.AccentCrimson else MwColors.TextSecondary,
-                    )
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Bottom Liquid Glass Action Pills: Lyrics, Comments, Studio, Speed
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        GlassActionChip(
+                            label = "Lyrics",
+                            onClick = onOpenLyrics,
+                            accent = accentSecondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        GlassActionChip(
+                            label = "Comments",
+                            icon = Icons.Rounded.ChatBubbleOutline,
+                            onClick = viewModel::openComments,
+                            accent = MwColors.BrandInk,
+                            modifier = Modifier.weight(1.2f),
+                        )
+                        GlassActionChip(
+                            label = "Studio",
+                            icon = Icons.Rounded.Equalizer,
+                            onClick = onOpenStudio,
+                            accent = accentPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        GlassActionChip(
+                            label = "${state.playbackSpeed}x",
+                            onClick = {
+                                val nextSpeed = when {
+                                    state.playbackSpeed < 1.0f -> 1.0f
+                                    state.playbackSpeed < 1.25f -> 1.25f
+                                    state.playbackSpeed < 1.5f -> 1.5f
+                                    state.playbackSpeed < 2.0f -> 2.0f
+                                    else -> 0.75f
+                                }
+                                viewModel.setPlaybackSpeed(nextSpeed)
+                            },
+                            accent = accentSecondary,
+                            modifier = Modifier.weight(0.75f),
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-
-            // ReturnYouTubeDislike Stats + Comments + Speed
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.ThumbUp, null, tint = MwColors.TextSecondary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        extra.dislikeStats?.let { Formatters.formatCompactCount(it.likes) } ?: "—",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MwColors.TextSecondary,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.ThumbDown, null, tint = MwColors.TextSecondary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        extra.dislikeStats?.let { Formatters.formatCompactCount(it.dislikes) } ?: "—",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MwColors.TextSecondary,
-                    )
-                }
-                TextButton(onClick = onOpenLyrics) {
-                    Text("Lyrics", color = MwColors.AccentGold, fontWeight = FontWeight.Bold)
-                }
-                TextButton(onClick = viewModel::openComments) {
-                    Icon(Icons.Rounded.ChatBubbleOutline, null, tint = MwColors.TextPrimary, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Comments", color = MwColors.TextPrimary)
-                }
-                IconButton(onClick = onOpenStudio) {
-                    Icon(Icons.Rounded.Equalizer, "Open DJ Studio", tint = MwColors.AccentGold)
-                }
-                TextButton(
-                    onClick = {
-                        val nextSpeed = when {
-                            state.playbackSpeed < 1.0f -> 1.0f
-                            state.playbackSpeed < 1.25f -> 1.25f
-                            state.playbackSpeed < 1.5f -> 1.5f
-                            state.playbackSpeed < 2.0f -> 2.0f
-                            else -> 0.75f
-                        }
-                        viewModel.setPlaybackSpeed(nextSpeed)
-                    },
-                ) {
-                    Text("${state.playbackSpeed}x", color = MwColors.AccentGold, fontWeight = FontWeight.Bold)
-                }
+            if (isAppleGlass) {
+                LiquidGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 30.dp,
+                    tint = Color(0xB4FFFBF6),
+                    borderAlpha = 0.34f,
+                    content = controlDeck,
+                )
+            } else {
+                controlDeck()
             }
         }
     }
@@ -528,28 +840,42 @@ fun NowPlayingScreen(
 }
 
 @Composable
-private fun ModeChip(
+private fun GlassActionChip(
     label: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    selected: Boolean,
     onClick: () -> Unit,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) MwColors.AccentCrimson else Color.Transparent,
-        modifier = Modifier.clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, null, tint = if (selected) Color.White else MwColors.TextSecondary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) Color.White else MwColors.TextSecondary,
+    val shape = RoundedCornerShape(999.dp)
+    Row(
+        modifier = modifier
+            .height(36.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.56f))
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.90f), accent.copy(alpha = 0.25f)),
+                ),
+                shape = shape,
             )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
         }
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

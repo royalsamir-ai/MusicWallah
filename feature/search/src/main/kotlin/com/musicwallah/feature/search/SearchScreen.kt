@@ -154,7 +154,7 @@ fun SearchScreen(
                 onRetry = { viewModel.submit(onOpenNowPlaying = onOpenNowPlaying) },
             )
             state.sections.isNotEmpty() -> {
-                LazyColumn(contentPadding = PaddingValues(bottom = 120.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current)) {
                     state.sections.forEach { section ->
                         item(key = "hdr_${section.id}") {
                             SectionHeader(title = section.title)
@@ -176,7 +176,7 @@ fun SearchScreen(
                 }
             }
             state.suggestions.isNotEmpty() -> {
-                LazyColumn(contentPadding = PaddingValues(bottom = 120.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current)) {
                     items(state.suggestions) { suggestion ->
                         Row(
                             modifier = Modifier
@@ -193,7 +193,7 @@ fun SearchScreen(
                 }
             }
             else -> {
-                LazyColumn(contentPadding = PaddingValues(bottom = 120.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current)) {
                     if (history.isNotEmpty()) {
                         item { SectionHeader(title = "Recent Searches") }
                         items(history) { entry ->

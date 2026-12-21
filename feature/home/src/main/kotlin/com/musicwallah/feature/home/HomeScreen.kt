@@ -189,7 +189,7 @@ fun HomeScreen(
                 )
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 120.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     if (state.selectedTab == DiscoveryTab.HOME && state.chips.isNotEmpty()) {

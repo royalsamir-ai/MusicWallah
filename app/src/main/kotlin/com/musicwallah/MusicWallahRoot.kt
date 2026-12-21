@@ -1,36 +1,40 @@
 package com.musicwallah
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -38,6 +42,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.musicwallah.core.player.PlaybackController
 import com.musicwallah.core.recognition.GhostDjController
+import com.musicwallah.core.ui.GlassNavItem
+import com.musicwallah.core.ui.LiquidGlassFloatingNavBar
+import com.musicwallah.core.ui.LocalGlassBottomPadding
 import com.musicwallah.core.ui.MiniPlayer
 import com.musicwallah.core.ui.MwColors
 import com.musicwallah.core.widgets.TurntableWidgetProvider
@@ -76,6 +83,10 @@ fun MusicWallahRoot(
     val playbackState by playbackController.state.collectAsStateWithLifecycle()
     var showNowPlaying by remember { mutableStateOf(false) }
 
+    val glassNavItems = remember {
+        RootTab.entries.map { GlassNavItem(id = it.route, label = it.label, icon = it.icon) }
+    }
+
     // Keep Home Turntable widget & Ghost DJ TTS automatically synced on every track change
     LaunchedEffect(playbackState.currentTrack?.id, playbackState.isPlaying) {
         val track = playbackState.currentTrack ?: return@LaunchedEffect
@@ -91,56 +102,21 @@ fun MusicWallahRoot(
         ghostDjController.onTrackTransition(track)
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MwColors.Obsidian),
-    ) {
-        Scaffold(
-            containerColor = MwColors.Obsidian,
-            bottomBar = {
-                Column(modifier = Modifier.background(MwColors.BrandCard)) {
-                    if (playbackState.hasActiveTrack) {
-                        MiniPlayer(
-                            state = playbackState,
-                            onOpenNowPlaying = { showNowPlaying = true },
-                            onTogglePlayPause = playbackController::togglePlayPause,
-                            onSkipNext = playbackController::skipNext,
-                        )
-                    }
-                    NavigationBar(containerColor = MwColors.BrandCard) {
-                        RootTab.entries.forEach { tab ->
-                            val selected = currentRoute == tab.route
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(RootTab.HOME.route) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MwColors.BrandInk,
-                                    selectedTextColor = MwColors.BrandPinkDeep,
-                                    unselectedIconColor = MwColors.BrandInkSecondary,
-                                    unselectedTextColor = MwColors.BrandInkSecondary,
-                                    indicatorColor = MwColors.BrandBlush,
-                                ),
-                            )
-                        }
-                    }
-                }
-            },
-        ) { innerPadding ->
+    val bottomClearance = if (playbackState.hasActiveTrack) 186.dp else 112.dp
+
+    CompositionLocalProvider(LocalGlassBottomPadding provides bottomClearance) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MwColors.Obsidian),
+        ) {
+            // Full edge-to-edge scrolling screens pass gracefully beneath the floating glass dock
             NavHost(
                 navController = navController,
                 startDestination = if (startInRecognizeMode) ROUTE_LYRICS else RootTab.HOME.route,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .statusBarsPadding(),
             ) {
                 composable(RootTab.HOME.route) {
                     HomeScreen(
@@ -163,28 +139,81 @@ fun MusicWallahRoot(
                 composable(ROUTE_SOCIAL) { SocialScreen() }
                 composable(ROUTE_WRAPPED) { WrappedScreen() }
             }
-        }
 
-        AnimatedVisibility(
-            visible = showNowPlaying,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it }),
-        ) {
-            NowPlayingScreen(
-                onCollapse = { showNowPlaying = false },
-                onOpenStudio = {
-                    showNowPlaying = false
-                    navController.navigate(RootTab.STUDIO.route) {
-                        popUpTo(RootTab.HOME.route) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
-                onOpenLyrics = {
-                    showNowPlaying = false
-                    navController.navigate(ROUTE_LYRICS) { launchSingleTop = true }
-                },
+            // Soft feathered mist scrim so content dissolves organically under the Liquid Glass dock
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(164.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                MwColors.BrandCream.copy(alpha = 0.42f),
+                                MwColors.BrandCream.copy(alpha = 0.80f),
+                            ),
+                        ),
+                    ),
             )
+
+            // Floating Apple Music iOS 26 Liquid Glass Chrome (MiniPlayer + Tab Bar)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AnimatedVisibility(
+                    visible = playbackState.hasActiveTrack,
+                    enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
+                    exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
+                ) {
+                    MiniPlayer(
+                        state = playbackState,
+                        onOpenNowPlaying = { showNowPlaying = true },
+                        onTogglePlayPause = playbackController::togglePlayPause,
+                        onSkipNext = playbackController::skipNext,
+                    )
+                }
+
+                LiquidGlassFloatingNavBar(
+                    items = glassNavItems,
+                    selectedId = currentRoute,
+                    onSelect = { route ->
+                        navController.navigate(route) {
+                            popUpTo(RootTab.HOME.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
+
+            // Full-screen Apple Music Liquid Glass Now Playing Sheet
+            AnimatedVisibility(
+                visible = showNowPlaying,
+                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+            ) {
+                NowPlayingScreen(
+                    onCollapse = { showNowPlaying = false },
+                    onOpenStudio = {
+                        showNowPlaying = false
+                        navController.navigate(RootTab.STUDIO.route) {
+                            popUpTo(RootTab.HOME.route) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenLyrics = {
+                        showNowPlaying = false
+                        navController.navigate(ROUTE_LYRICS) { launchSingleTop = true }
+                    },
+                )
+            }
         }
     }
 }
