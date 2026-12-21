@@ -423,6 +423,30 @@ class MusicWallahPlaybackService : MediaSessionService() {
                 .build()
         }
 
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+        ): ListenableFuture<MutableList<MediaItem>> {
+            val resolved = mediaItems.map { item ->
+                val uri = item.localConfiguration?.uri
+                    ?: item.requestMetadata.mediaUri
+                    ?: item.mediaId.takeIf { it.isNotBlank() }?.let { id ->
+                        val modeName = item.mediaMetadata.extras?.getString(PlayerConstants.EXTRA_PLAYBACK_MODE)
+                        val mode = modeName?.let { runCatching { PlaybackMode.valueOf(it) }.getOrNull() }
+                            ?: PlaybackMode.AUDIO_ONLY
+                        val sub = item.mediaMetadata.extras?.getString(PlayerConstants.EXTRA_SUBTITLE_LANG)
+                        PlayerConstants.buildTrackUri(id, mode, sub)
+                    }
+                if (uri != null && item.localConfiguration?.uri == null) {
+                    item.buildUpon().setUri(uri).build()
+                } else {
+                    item
+                }
+            }.toMutableList()
+            return Futures.immediateFuture(resolved)
+        }
+
         override fun onCustomCommand(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,

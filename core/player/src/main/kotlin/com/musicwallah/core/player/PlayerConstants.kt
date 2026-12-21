@@ -72,12 +72,14 @@ object PlayerConstants {
             .setExtras(extras)
             .build()
 
+        val trackUri = buildTrackUri(id, mode, subtitleLang)
         return MediaItem.Builder()
             .setMediaId(id)
-            .setUri(buildTrackUri(id, mode, subtitleLang))
+            .setUri(trackUri)
             .setMediaMetadata(metadata)
             .setRequestMetadata(
                 MediaItem.RequestMetadata.Builder()
+                    .setMediaUri(trackUri)
                     .setExtras(extras)
                     .build(),
             )

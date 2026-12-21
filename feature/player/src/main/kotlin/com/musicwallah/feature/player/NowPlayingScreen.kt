@@ -226,41 +226,6 @@ fun NowPlayingScreen(
                     .background(MwColors.BrandInk.copy(alpha = 0.22f)),
             )
 
-            // Temporary Playback Debug Banner
-            Surface(
-                color = Color(0xD9991B1B),
-                border = BorderStroke(1.dp, Color(0xFFF87171)),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    Text(
-                        text = "API: ${state.debugSourceApi}  |  HTTP: ${state.debugHttpStatus}",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "URL: ${if (state.debugStreamUrl == "NULL") "NULL" else state.debugStreamUrl.take(90)}",
-                        color = Color(0xFFFEE2E2),
-                        fontSize = 10.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = "ERR: ${state.debugPlayerError}",
-                        color = Color(0xFFFECACA),
-                        fontSize = 10.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
             // Top Chrome: Circular Liquid Glass Collapse + Sliding Song/Video Capsule + Queue
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -853,6 +818,36 @@ fun NowPlayingScreen(
                 )
             } else {
                 controlDeck()
+            }
+        }
+
+        // Temporary floating red debug banner (does not shift or squeeze player layout)
+        Surface(
+            color = Color(0xE6991B1B),
+            border = BorderStroke(1.dp, Color(0xFFF87171)),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 2.dp)
+                .fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)) {
+                Text(
+                    text = "${state.debugSourceApi} | ${state.debugHttpStatus} | ${if (state.debugStreamUrl == "NULL") "URL: NULL" else "URL: OK"}",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "ERR: ${state.debugPlayerError}",
+                    color = Color(0xFFFECACA),
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
