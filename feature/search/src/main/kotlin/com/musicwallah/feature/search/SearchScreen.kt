@@ -89,11 +89,11 @@ fun SearchScreen(
                 .liquidGlass(
                     shape = RoundedCornerShape(999.dp),
                     cornerRadius = 999.dp,
-                    tint = Color(0xEC1C1C1E),
-                    bottomTint = Color(0xF2141416),
-                    accentHighlight = if (state.detectedUrl) MwColors.Accent else Color.White,
+                    tint = Color(0xE0FFFBF6),
+                    bottomTint = Color(0xD4F0EAF8),
+                    accentHighlight = if (state.detectedUrl) MwColors.BrandLavenderDeep else MwColors.BrandPink,
                     elevation = 12.dp,
-                    borderWidth = 1.dp,
+                    borderWidth = 1.25.dp,
                 ),
         ) {
             OutlinedTextField(

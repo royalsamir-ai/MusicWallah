@@ -46,8 +46,9 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 
 /**
- * True OLED Dark atmospheric artwork canvas: GPU-blurred album art + subtle breathing
- * mesh halo softly dissolved into #000000 so controls remain razor-crisp.
+ * Exact Music Wallah Mascot Palette atmospheric artwork canvas:
+ * GPU-blurred Ken Burns album artwork blended with soft breathing Pink, Lavender,
+ * and Butter orbs veiled gently into warm Cream (#FEF5EC) so Berry-Navy ink stays razor-sharp.
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -59,29 +60,41 @@ fun AnimatedBackdropView(
     onPaletteColorsExtracted: (primary: Color, secondary: Color) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
-    var rawPrimary by remember(artworkUrl) { mutableStateOf(MwColors.Accent) }
+    var rawPrimary by remember(artworkUrl) { mutableStateOf(MwColors.BrandPink) }
+    var rawSecondary by remember(artworkUrl) { mutableStateOf(MwColors.BrandLavender) }
+    var rawTertiary by remember(artworkUrl) { mutableStateOf(MwColors.BrandButter) }
 
     val primaryOrb by animateColorAsState(
-        targetValue = lerp(rawPrimary, MwColors.Accent, 0.55f),
+        targetValue = lerp(rawPrimary, MwColors.BrandPink, 0.48f),
         animationSpec = tween(1200),
-        label = "darkOrbPrimary",
+        label = "orbPrimary",
+    )
+    val secondaryOrb by animateColorAsState(
+        targetValue = lerp(rawSecondary, MwColors.BrandLavender, 0.50f),
+        animationSpec = tween(1200),
+        label = "orbSecondary",
+    )
+    val tertiaryOrb by animateColorAsState(
+        targetValue = lerp(rawTertiary, MwColors.BrandButter, 0.56f),
+        animationSpec = tween(1200),
+        label = "orbTertiary",
     )
 
-    val meshTransition = rememberInfiniteTransition(label = "darkMeshOrbs")
+    val meshTransition = rememberInfiniteTransition(label = "brandGlassMesh")
     val driftA by meshTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(12_000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "darkDriftA",
+        label = "driftA",
     )
     val driftB by meshTransition.animateFloat(
         initialValue = 1f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(tween(16_000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "darkDriftB",
+        label = "driftB",
     )
 
-    Box(modifier = modifier.fillMaxSize().background(MwColors.Background)) {
+    Box(modifier = modifier.fillMaxSize().background(MwColors.BrandCream)) {
         if (!canvasVideoUrl.isNullOrBlank()) {
             val canvasPlayer = remember(canvasVideoUrl) {
                 ExoPlayer.Builder(context).build().apply {
@@ -109,24 +122,24 @@ fun AnimatedBackdropView(
                         )
                     }
                 },
-                modifier = Modifier.fillMaxSize().alpha(0.45f),
+                modifier = Modifier.fillMaxSize().alpha(0.54f),
             )
         } else if (!artworkUrl.isNullOrBlank()) {
-            val infinite = rememberInfiniteTransition(label = "darkKenBurns")
+            val infinite = rememberInfiniteTransition(label = "kenBurns")
             val scale by infinite.animateFloat(
                 initialValue = 1.12f,
                 targetValue = 1.26f,
-                animationSpec = infiniteRepeatable(tween(18_000, easing = LinearEasing), RepeatMode.Reverse),
+                animationSpec = infiniteRepeatable(tween(16_000, easing = LinearEasing), RepeatMode.Reverse),
                 label = "scale",
             )
             val translateX by infinite.animateFloat(
                 initialValue = -18f,
                 targetValue = 18f,
-                animationSpec = infiniteRepeatable(tween(22_000, easing = LinearEasing), RepeatMode.Reverse),
+                animationSpec = infiniteRepeatable(tween(20_000, easing = LinearEasing), RepeatMode.Reverse),
                 label = "tx",
             )
             val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.blur(radius = 56.dp)
+                Modifier.blur(radius = 52.dp)
             } else {
                 Modifier
             }
@@ -150,19 +163,23 @@ fun AnimatedBackdropView(
                         }
                         Palette.from(softBmp).maximumColorCount(12).generate { palette ->
                             if (palette != null) {
-                                val p = palette.getVibrantColor(
-                                    palette.getDominantColor(0xFFFF4F8B.toInt()),
-                                )
+                                val p = palette.getVibrantColor(palette.getDominantColor(0xFFED9BB0.toInt()))
+                                val s = palette.getLightVibrantColor(palette.getMutedColor(0xFFAA98CF.toInt()))
+                                val t = palette.getLightMutedColor(0xFFFAE19A.toInt())
                                 rawPrimary = Color(p)
-                                // Always harmonize into single vibrant Music Wallah accent family
-                                onPaletteColorsExtracted(MwColors.Accent, MwColors.Accent)
+                                rawSecondary = Color(s)
+                                rawTertiary = Color(t)
+                                onPaletteColorsExtracted(
+                                    lerp(Color(p), MwColors.BrandPinkDeep, 0.45f),
+                                    lerp(Color(s), MwColors.BrandLavenderDeep, 0.50f),
+                                )
                             }
                         }
                     }
                 },
                 modifier = Modifier
                     .fillMaxSize()
-                    .alpha(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.36f else 0.16f)
+                    .alpha(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0.46f else 0.24f)
                     .then(blurModifier)
                     .graphicsLayer {
                         scaleX = scale
@@ -172,41 +189,48 @@ fun AnimatedBackdropView(
             )
         }
 
-        // Barely-visible breathing ambient glow behind OLED player artwork
+        // Barely-visible breathing mascot-colored pastel mesh glow
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(if (isPlaying) 0.28f else 0.16f),
+                .alpha(if (isPlaying) 0.62f else 0.44f),
         ) {
             val w = size.width
             val h = size.height
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(primaryOrb.copy(alpha = 0.65f), Color.Transparent),
-                    center = Offset(w * (0.28f + 0.22f * driftA), h * (0.26f + 0.12f * driftB)),
+                    colors = listOf(primaryOrb.copy(alpha = 0.52f), Color.Transparent),
+                    center = Offset(w * (0.20f + 0.22f * driftA), h * (0.20f + 0.12f * driftB)),
                     radius = w * 0.90f,
                 ),
             )
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(MwColors.Accent.copy(alpha = 0.32f), Color.Transparent),
-                    center = Offset(w * (0.76f - 0.22f * driftA), h * (0.68f + 0.10f * driftA)),
-                    radius = w * 0.85f,
+                    colors = listOf(secondaryOrb.copy(alpha = 0.50f), Color.Transparent),
+                    center = Offset(w * (0.82f - 0.24f * driftA), h * (0.48f + 0.14f * driftA)),
+                    radius = w * 0.94f,
+                ),
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(tertiaryOrb.copy(alpha = 0.42f), Color.Transparent),
+                    center = Offset(w * (0.35f + 0.26f * driftB), h * (0.84f - 0.12f * driftA)),
+                    radius = w * 0.84f,
                 ),
             )
         }
 
-        // Smooth dark OLED vignette keeping typography high-contrast
+        // Soft warm cream veil preserving high-contrast Berry-Navy typography
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xA6000000),
-                            Color(0x52000000),
-                            Color(0xCC000000),
-                            Color(0xFF000000),
+                            Color(0xA6FEF5EC),
+                            Color(0x7EFCE9EF),
+                            Color(0xB8F0EAF8),
+                            Color(0xEBFEF5EC),
                         ),
                     ),
                 ),

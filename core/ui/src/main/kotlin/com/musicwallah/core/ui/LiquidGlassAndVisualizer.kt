@@ -111,32 +111,32 @@ fun MwAtmosphereCanvas(modifier: Modifier = Modifier) {
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .background(MwColors.Background),
+            .background(MwColors.BrandCream),
     ) {
         val w = size.width
         val h = size.height
-        // Barely-visible breathing vibrant accent mist (top-left)
+        // Soft breathing blush pink mist (top-left)
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(MwColors.Accent.copy(alpha = breathe), Color.Transparent),
+                colors = listOf(MwColors.BrandPink.copy(alpha = breathe * 2.8f), Color.Transparent),
                 center = Offset(w * (0.14f + 0.18f * driftX), h * (0.08f + 0.08f * driftY)),
                 radius = w * 0.92f,
             ),
         )
-        // Subtle cool-obsidian depth glow (mid-right)
+        // Calm lavender aura (mid-right)
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = 0.045f), Color.Transparent),
+                colors = listOf(MwColors.BrandLavender.copy(alpha = breathe * 2.6f), Color.Transparent),
                 center = Offset(w * (0.90f - 0.16f * driftX), h * (0.42f + 0.12f * driftX)),
-                radius = w * 0.85f,
+                radius = w * 0.90f,
             ),
         )
-        // Faint whisper of accent warmth behind the bottom dock
+        // Delicate butter warmth behind bottom dock
         drawRect(
             brush = Brush.radialGradient(
-                colors = listOf(MwColors.Accent.copy(alpha = breathe * 0.55f), Color.Transparent),
-                center = Offset(w * (0.50f + 0.18f * driftY), h * 0.94f),
-                radius = w * 0.82f,
+                colors = listOf(MwColors.BrandButter.copy(alpha = breathe * 2.9f), Color.Transparent),
+                center = Offset(w * (0.40f + 0.20f * driftY), h * 0.92f),
+                radius = w * 0.85f,
             ),
         )
     }
@@ -148,19 +148,19 @@ fun MwAtmosphereCanvas(modifier: Modifier = Modifier) {
 fun Modifier.liquidGlass(
     shape: Shape,
     cornerRadius: Dp = 20.dp,
-    tint: Color = Color(0xD41C1C1E),
-    bottomTint: Color = Color(0xE0141416),
-    accentHighlight: Color = Color.White,
+    tint: Color = Color(0xDCFFFBF6),
+    bottomTint: Color = Color(0xD4FCE9EF),
+    accentHighlight: Color = MwColors.BrandLavender,
     elevation: Dp = 14.dp,
-    borderWidth: Dp = 1.dp,
-    sheenAlpha: Float = 0.12f,
-    ambientShadowAlpha: Float = 0.50f,
+    borderWidth: Dp = 1.25.dp,
+    sheenAlpha: Float = 0.65f,
+    ambientShadowAlpha: Float = 0.12f,
 ): Modifier = this
     .shadow(
         elevation = elevation,
         shape = shape,
-        ambientColor = Color.Black.copy(alpha = ambientShadowAlpha),
-        spotColor = Color.Black.copy(alpha = ambientShadowAlpha),
+        ambientColor = MwColors.BrandInk.copy(alpha = ambientShadowAlpha),
+        spotColor = MwColors.BrandLavenderDeep.copy(alpha = ambientShadowAlpha * 1.2f),
     )
     .clip(shape)
     .drawWithCache {
@@ -177,14 +177,14 @@ fun Modifier.liquidGlass(
                 Color.Transparent,
             ),
             startY = 0f,
-            endY = size.height * 0.42f,
+            endY = size.height * 0.44f,
         )
         val rimBrush = Brush.linearGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.24f),
-                accentHighlight.copy(alpha = 0.12f),
-                Color.White.copy(alpha = 0.06f),
-                Color.White.copy(alpha = 0.18f),
+                Color.White.copy(alpha = 0.92f),
+                MwColors.BrandPink.copy(alpha = 0.36f),
+                accentHighlight.copy(alpha = 0.38f),
+                Color.White.copy(alpha = 0.82f),
             ),
             start = Offset.Zero,
             end = Offset(size.width, size.height),
@@ -224,8 +224,8 @@ fun Modifier.liquidGlass(
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
     cornerRadius: Dp = 22.dp,
-    tint: Color = Color(0xEC1C1C1E),
-    borderAlpha: Float = 0.14f,
+    tint: Color = Color(0xDEFFFBF6),
+    borderAlpha: Float = 0.24f,
     enableSpotlight: Boolean = true,
     content: @Composable () -> Unit,
 ) {
@@ -236,13 +236,13 @@ fun LiquidGlassCard(
                 shape = shape,
                 cornerRadius = cornerRadius,
                 tint = tint,
-                bottomTint = Color(0xF2151517),
+                bottomTint = Color(0xD8F8F0FA),
                 elevation = 12.dp,
-                borderWidth = 1.dp,
-                sheenAlpha = (borderAlpha * 0.65f).coerceIn(0.05f, 0.16f),
+                borderWidth = 1.25.dp,
+                sheenAlpha = (0.48f + borderAlpha * 0.65f).coerceIn(0.42f, 0.80f),
             )
             .then(
-                if (enableSpotlight) Modifier.spotlightCard(cornerRadius = cornerRadius)
+                if (enableSpotlight) Modifier.spotlightCard(cornerRadius = cornerRadius, accentColor = MwColors.BrandPinkDeep)
                 else Modifier,
             ),
     ) {
@@ -266,7 +266,7 @@ fun LiquidGlassChip(
     val tapFeedback = rememberTapFeedback()
     val interaction = remember { MutableInteractionSource() }
     val contentTint by animateColorAsState(
-        targetValue = if (selected) Color.White else MwColors.InkSecondary,
+        targetValue = if (selected) Color.White else MwColors.BrandInk,
         animationSpec = tween(180),
         label = "chipTextTint",
     )
@@ -279,23 +279,23 @@ fun LiquidGlassChip(
                 if (selected) {
                     Modifier
                         .shadow(
-                            elevation = 12.dp,
+                            elevation = 10.dp,
                             shape = shape,
-                            ambientColor = selectedPrimary.copy(alpha = 0.45f),
-                            spotColor = selectedSecondary.copy(alpha = 0.50f),
+                            ambientColor = selectedPrimary.copy(alpha = 0.34f),
+                            spotColor = selectedSecondary.copy(alpha = 0.36f),
                         )
                         .clip(shape)
-                        .background(selectedPrimary)
+                        .background(Brush.horizontalGradient(listOf(selectedPrimary, MwColors.BrandLavenderDeep)))
                         .drawWithCache {
                             val r = size.height / 2f
                             val gloss = Brush.verticalGradient(
-                                listOf(Color.White.copy(alpha = 0.28f), Color.Transparent),
-                                endY = size.height * 0.52f,
+                                listOf(Color.White.copy(alpha = 0.36f), Color.Transparent),
+                                endY = size.height * 0.54f,
                             )
                             onDrawBehind {
                                 drawRoundRect(gloss, cornerRadius = CornerRadius(r, r))
                                 drawRoundRect(
-                                    Color.White.copy(alpha = 0.34f),
+                                    Color.White.copy(alpha = 0.45f),
                                     cornerRadius = CornerRadius(r, r),
                                     style = Stroke(1.dp.toPx()),
                                 )
@@ -305,11 +305,12 @@ fun LiquidGlassChip(
                     Modifier.liquidGlass(
                         shape = shape,
                         cornerRadius = 999.dp,
-                        tint = MwColors.Card,
-                        bottomTint = Color(0xFF161618),
-                        elevation = 4.dp,
-                        borderWidth = 1.dp,
-                        sheenAlpha = 0.08f,
+                        tint = Color(0xDEFFFBF6),
+                        bottomTint = Color(0xCCFCE9EF),
+                        elevation = 5.dp,
+                        borderWidth = 1.1.dp,
+                        sheenAlpha = 0.65f,
+                        ambientShadowAlpha = 0.08f,
                     )
                 },
             )
@@ -349,8 +350,8 @@ fun LiquidGlassPillButton(
     modifier: Modifier = Modifier,
     size: Dp = 42.dp,
     cornerRadius: Dp = 999.dp,
-    tint: Color = Color(0xD81C1C1E),
-    accentHighlight: Color = Color.White,
+    tint: Color = Color(0xE0FFFBF6),
+    accentHighlight: Color = MwColors.BrandLavender,
     elevation: Dp = 10.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -365,11 +366,11 @@ fun LiquidGlassPillButton(
                 shape = shape,
                 cornerRadius = cornerRadius,
                 tint = tint,
-                bottomTint = Color(0xE6141416),
+                bottomTint = Color(0xD8FCE9EF),
                 accentHighlight = accentHighlight,
                 elevation = elevation,
-                borderWidth = 1.dp,
-                sheenAlpha = 0.14f,
+                borderWidth = 1.2.dp,
+                sheenAlpha = 0.72f,
             )
             .clickable(
                 interactionSource = interactionSource,
@@ -392,8 +393,8 @@ fun LiquidGlassPlayOrb(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 72.dp,
-    accentPrimary: Color = MwColors.Accent,
-    accentSecondary: Color = MwColors.Accent,
+    accentPrimary: Color = MwColors.BrandPinkDeep,
+    accentSecondary: Color = MwColors.BrandLavenderDeep,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val feedback = LocalMwFeedback.current
@@ -471,11 +472,11 @@ fun LiquidGlassSegmentedCapsule(
             .liquidGlass(
                 shape = outerShape,
                 cornerRadius = 999.dp,
-                tint = Color(0xD81C1C1E),
-                bottomTint = Color(0xE8121214),
+                tint = Color(0xDCFFFBF6),
+                bottomTint = Color(0xD4F0EAF8),
                 elevation = 10.dp,
-                borderWidth = 1.dp,
-                sheenAlpha = 0.10f,
+                borderWidth = 1.2.dp,
+                sheenAlpha = 0.68f,
             )
             .padding(4.dp),
     ) {
@@ -592,13 +593,13 @@ fun LiquidGlassFloatingNavBar(
             .liquidGlass(
                 shape = outerShape,
                 cornerRadius = 28.dp,
-                tint = Color(0xDC1C1C1E),
-                bottomTint = Color(0xEC101012),
-                accentHighlight = Color.White,
-                elevation = 24.dp,
-                borderWidth = 1.dp,
-                sheenAlpha = 0.14f,
-                ambientShadowAlpha = 0.65f,
+                tint = Color(0xDCFFFBF6),
+                bottomTint = Color(0xDCF7ECF4),
+                accentHighlight = MwColors.BrandPink,
+                elevation = 20.dp,
+                borderWidth = 1.35.dp,
+                sheenAlpha = 0.74f,
+                ambientShadowAlpha = 0.16f,
             )
             .padding(horizontal = 6.dp, vertical = 6.dp),
     ) {
@@ -612,7 +613,7 @@ fun LiquidGlassFloatingNavBar(
             label = "navPillOffset",
         )
 
-        // Subtle luminous dark-glass sliding lens behind active tab
+        // Luminous blush/lavender frosted sliding lens behind active tab
         Box(
             modifier = Modifier
                 .offset(x = pillOffset)
@@ -622,13 +623,13 @@ fun LiquidGlassFloatingNavBar(
                 .liquidGlass(
                     shape = RoundedCornerShape(22.dp),
                     cornerRadius = 22.dp,
-                    tint = Color(0xF02C2C2E),
-                    bottomTint = Color(0xE8222225),
-                    accentHighlight = MwColors.Accent,
-                    elevation = 4.dp,
-                    borderWidth = 1.dp,
-                    sheenAlpha = 0.16f,
-                    ambientShadowAlpha = 0.28f,
+                    tint = Color(0xF0FFEAF1),
+                    bottomTint = Color(0xECF0EAF8),
+                    accentHighlight = MwColors.BrandPinkDeep,
+                    elevation = 5.dp,
+                    borderWidth = 1.2.dp,
+                    sheenAlpha = 0.80f,
+                    ambientShadowAlpha = 0.10f,
                 ),
         )
 
@@ -643,14 +644,14 @@ fun LiquidGlassFloatingNavBar(
                 val iconTint by animateColorAsState(
                     targetValue = when {
                         isDownloadBox && downloadCompleted -> MwColors.Success
-                        isSelected -> MwColors.Accent
-                        else -> MwColors.InkSecondary
+                        isSelected -> MwColors.BrandPinkDeep
+                        else -> MwColors.BrandInkSecondary
                     },
                     animationSpec = tween(220),
                     label = "navIconTint_${item.id}",
                 )
                 val labelTint by animateColorAsState(
-                    targetValue = if (isSelected) Color.White else MwColors.InkMuted,
+                    targetValue = if (isSelected) MwColors.BrandInk else MwColors.BrandInkSecondary,
                     animationSpec = tween(220),
                     label = "navLabelTint_${item.id}",
                 )
@@ -761,9 +762,9 @@ fun AppleMusicGlassScrubber(
     onSeekChange: (Float) -> Unit,
     onSeekFinish: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    activePrimary: Color = MwColors.Accent,
-    activeSecondary: Color = MwColors.Accent,
-    trackColor: Color = Color.White.copy(alpha = 0.16f),
+    activePrimary: Color = MwColors.BrandPinkDeep,
+    activeSecondary: Color = MwColors.BrandLavenderDeep,
+    trackColor: Color = MwColors.BrandInk.copy(alpha = 0.14f),
 ) {
     val feedback = LocalMwFeedback.current
     var isDragging by remember { mutableStateOf(false) }
@@ -903,8 +904,8 @@ fun BeatSpectrumVisualizer(
     isPlaying: Boolean,
     bpm: Float = 120f,
     barCount: Int = 28,
-    accentPrimary: Color = MwColors.Accent,
-    accentSecondary: Color = Color.White,
+    accentPrimary: Color = MwColors.BrandPinkDeep,
+    accentSecondary: Color = MwColors.BrandLavender,
     modifier: Modifier = Modifier
         .fillMaxWidth()
         .height(48.dp),

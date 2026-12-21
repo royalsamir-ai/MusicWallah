@@ -112,7 +112,7 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .liquidGlass(shape = RoundedCornerShape(20.dp), cornerRadius = 20.dp, tint = MwColors.Card, bottomTint = Color(0xFF141416), elevation = 10.dp),
+                        .liquidGlass(shape = RoundedCornerShape(20.dp), cornerRadius = 20.dp, tint = Color(0xDCFCE9EF), bottomTint = Color(0xCCF0EAF8), elevation = 10.dp),
                 ) {
                     Icon(Icons.Rounded.ReceiptLong, null, tint = MwColors.Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -124,7 +124,7 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .liquidGlass(shape = RoundedCornerShape(20.dp), cornerRadius = 20.dp, tint = MwColors.Card, bottomTint = Color(0xFF141416), elevation = 10.dp),
+                        .liquidGlass(shape = RoundedCornerShape(20.dp), cornerRadius = 20.dp, tint = Color(0xDCFCE9EF), bottomTint = Color(0xCCF0EAF8), elevation = 10.dp),
                 ) {
                     Text("P2P & Rooms", color = MwColors.InkPrimary)
                 }
@@ -158,7 +158,7 @@ fun SettingsScreen(
         item {
             LiquidGlassCard(
                 cornerRadius = 22.dp,
-                tint = Color(0xFF1C1C1E),
+                tint = Color(0xCCFCE9EF),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { viewModel.openExternalUrl(remoteCfg.studyWallahUrl) },
