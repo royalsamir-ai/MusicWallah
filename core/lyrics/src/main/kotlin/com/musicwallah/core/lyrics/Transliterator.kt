@@ -19,7 +19,7 @@ object Transliterator {
         'त' to "t", 'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n",
         'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m",
         'य' to "y", 'र' to "r", 'ल' to "l", 'व' to "v", 'श' to "sh", 'ष' to "sh", 'स' to "s", 'ह' to "h",
-        'क़' to "q", 'ख़' to "kh", 'ग़' to "gh", 'ज़' to "z", 'फ़' to "f", 'ड़' to "r", 'ढ़' to "rh",
+        '\u093C' to "",
     )
 
     private val BENGALI_MAP = mapOf(
@@ -109,7 +109,17 @@ object Transliterator {
                     val tail = sIndex % 28
                     sb.append(HANGUL_INITIAL[lead]).append(HANGUL_MEDIAL[vowel]).append(HANGUL_FINAL[tail])
                 }
-                DEVANAGARI_MAP.containsKey(ch) -> appendIndic(sb, DEVANAGARI_MAP[ch]!!, ch, text.getOrNull(i + 1), 0x0915..0x0939, 0x093E..0x094D)
+                DEVANAGARI_MAP.containsKey(ch) -> {
+                    val mapped = if (text.getOrNull(i + 1) == '\u093C') {
+                        when (ch) {
+                            'क' -> "q"; 'ख' -> "kh"; 'ग' -> "gh"; 'ज' -> "z"; 'फ' -> "f"; 'ड' -> "r"; 'ढ' -> "rh"
+                            else -> DEVANAGARI_MAP[ch]!!
+                        }
+                    } else {
+                        DEVANAGARI_MAP[ch]!!
+                    }
+                    appendIndic(sb, mapped, ch, text.getOrNull(i + 1), 0x0915..0x0939, 0x093E..0x094D)
+                }
                 BENGALI_MAP.containsKey(ch) -> appendIndic(sb, BENGALI_MAP[ch]!!, ch, text.getOrNull(i + 1), 0x0995..0x09B9, 0x09BE..0x09CD)
                 GURMUKHI_MAP.containsKey(ch) -> appendIndic(sb, GURMUKHI_MAP[ch]!!, ch, text.getOrNull(i + 1), 0x0A15..0x0A39, 0x0A3E..0x0A4D)
                 TAMIL_MAP.containsKey(ch) -> appendIndic(sb, TAMIL_MAP[ch]!!, ch, text.getOrNull(i + 1), 0x0B95..0x0BB9, 0x0BBE..0x0BCD)

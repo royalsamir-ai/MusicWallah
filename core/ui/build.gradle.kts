@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.musicwallah.core.ui"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         minSdk = 26
@@ -26,7 +26,7 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:player"))
 
-    implementation(platform(libs.androidx.compose.bom))
+    api(platform(libs.androidx.compose.bom))
     api(libs.bundles.compose.ui)
     api(libs.coil.compose)
     api(libs.coil.network.okhttp)

@@ -25,14 +25,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Install Android 37 SDK & Build Tools
+      - name: Install Android 37.1 SDK & Build Tools
         run: |
           SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n1)
           yes | "$SDKM" --licenses > /dev/null || true
-          PLAT=$( "$SDKM" --list 2>/dev/null | grep -oE 'platforms;android-37(\.[0-9]+)?' | sort -Vu | head -n1 )
+          echo "Available android-37 platforms:"
+          "$SDKM" --list 2>/dev/null | grep -oE 'platforms;android-37(\.[0-9]+)?' | sort -Vu || true
+          PLAT=$( "$SDKM" --list 2>/dev/null | grep -oE 'platforms;android-37\.[0-9]+' | sort -Vu | head -n1 )
           BT=$( "$SDKM" --list 2>/dev/null | grep -oE 'build-tools;37\.[0-9]+\.[0-9]+' | sort -Vu | tail -n1 )
-          echo "Installing: ${PLAT:-platforms;android-37} ${BT:-build-tools;36.0.0}"
-          "$SDKM" "${PLAT:-platforms;android-37}" "${BT:-build-tools;36.0.0}" "platform-tools"
+          echo "Installing: ${PLAT:-platforms;android-37.1} ${BT:-build-tools;36.0.0}"
+          "$SDKM" "${PLAT:-platforms;android-37.1}" "${BT:-build-tools;36.0.0}" "platform-tools"
 
       - name: Setup Gradle 9.8.2
         uses: gradle/actions/setup-gradle@v4

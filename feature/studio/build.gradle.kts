@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.musicwallah.feature.studio"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         minSdk = 26

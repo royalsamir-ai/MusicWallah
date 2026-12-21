@@ -154,6 +154,7 @@ class EcosystemImportersAndSync @Inject constructor(
             context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 dbFile.outputStream().use { output -> input.copyTo(output) }
             } ?: error("Could not read backup file")
+            Unit
         }
     }
 

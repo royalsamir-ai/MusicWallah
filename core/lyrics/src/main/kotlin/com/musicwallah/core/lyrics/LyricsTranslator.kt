@@ -8,6 +8,7 @@ import com.musicwallah.core.network.executeString
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -59,9 +60,9 @@ class LyricsTranslator @Inject constructor(
         val joined = lines.joinToString("\n") { it.text }
         val payload = buildJsonObject {
             putJsonArray("contents") {
-                putJsonObject {
+                addJsonObject {
                     putJsonArray("parts") {
-                        putJsonObject {
+                        addJsonObject {
                             put("text", "Translate each lyric line into $targetLang preserving exact line count and poetic meaning. Return ONLY translated lines separated by newlines:\n$joined")
                         }
                     }
