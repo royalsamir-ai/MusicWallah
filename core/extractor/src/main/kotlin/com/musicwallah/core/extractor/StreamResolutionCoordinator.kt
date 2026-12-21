@@ -1,6 +1,5 @@
 package com.musicwallah.core.extractor
 
-import android.net.Uri
 import com.musicwallah.core.common.IoDispatcher
 import com.musicwallah.core.database.CachedStreamEntity
 import com.musicwallah.core.database.StreamCacheDao
@@ -9,6 +8,7 @@ import com.musicwallah.core.model.StreamSourceEngine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.concurrent.ConcurrentHashMap
@@ -16,20 +16,17 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Multi-tier on-device stream resolver with single-flight deduplication:
- *  1. InnerTube ANDROID_VR (fastest, zero WebView, full track when not bot-challenged).
- *  2. On-device WebView BotGuard PoToken + MWEB/WEB_REMIX + NewPipe JS signature/n decoder
- *     (bypasses 1 MiB 403 cutoff on bot-challenged music videos like "Gehra Hua").
- *  3. InnerTube ANDROID (served via ChunkedRangeDataSource).
- *  4. NewPipeExtractor full page extractor.
- *  5. Piped public fallback.
+ * Fast, deadlock-free SimpMusic-style on-device stream resolver chain.
+ * Every tier is strictly bounded by an 8-second timeout and catches Throwable:
+ *  (a) Direct NewPipeExtractor v0.27.2 StreamInfo.getInfo()
+ *  (b) Direct InnerTube ANDROID_VR client
+ *  (c) Direct InnerTube IOS client
+ *  (d) Direct InnerTube TVHTML5_SIMPLY_EMBEDDED_PLAYER / ANDROID client
  */
 @Singleton
 class StreamResolutionCoordinator @Inject constructor(
     private val newPipeResolver: NewPipeStreamResolver,
     private val innerTubeClient: InnerTubeClient,
-    private val pipedFallbackResolver: PipedFallbackResolver,
-    private val poTokenHarvester: WebViewPoTokenHarvester,
     private val streamCacheDao: StreamCacheDao,
     private val json: Json,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
@@ -62,7 +59,7 @@ class StreamResolutionCoordinator @Inject constructor(
             }
 
             try {
-                val result = resolveFresh(videoId, forcePoHarvest = forceRefresh)
+                val result = resolveFresh(videoId)
                 result.onSuccess { bundle ->
                     memoryCache[videoId] = bundle
                     writeRoomCache(bundle)
@@ -83,88 +80,77 @@ class StreamResolutionCoordinator @Inject constructor(
         streamCacheDao.delete(videoId)
     }
 
-    private suspend fun resolveFresh(videoId: String, forcePoHarvest: Boolean): Result<StreamBundle> {
+    private suspend fun resolveFresh(videoId: String): Result<StreamBundle> {
         val errors = mutableListOf<String>()
 
-        // 1. Fastest path: InnerTube ANDROID_VR (no WebView needed, full track when allowed)
-        runCatching {
-            val vd = cachedVisitorData ?: innerTubeClient.fetchFreshVisitorData()?.also { cachedVisitorData = it }
-            val raw = innerTubeClient.playerAndroidVr(videoId, visitorData = vd)
-            InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
-                ?.copy(debugSourceLabel = "InnerTube ANDROID_VR")
-                ?: error("ANDROID_VR returned no playable formats")
-        }.onSuccess { return Result.success(it) }
-            .onFailure {
-                cachedVisitorData = null
-                errors.add("InnerTube(VR): ${it.message}")
+        // (a) Direct NewPipeExtractor v0.27.2 StreamInfo.getInfo()
+        try {
+            val bundle = withTimeout(STEP_TIMEOUT_MS) {
+                newPipeResolver.resolve(videoId).getOrThrow()
             }
-
-        // 2. On-device WebView BotGuard PoToken + MWEB/WEB_REMIX + JS sig/n decoder
-        val pot = poTokenHarvester.getOrHarvestToken(videoId, forceRefresh = forcePoHarvest)
-        if (pot != null) {
-            runCatching {
-                val sts = newPipeResolver.getSignatureTimestamp(videoId)
-                val raw = if (pot.clientName.equals("WEB_REMIX", ignoreCase = true)) {
-                    innerTubeClient.playerWebRemix(
-                        videoId = videoId,
-                        poToken = pot.poToken,
-                        visitorData = pot.visitorData,
-                        signatureTimestamp = sts,
-                        clientVersion = pot.clientVersion,
-                    )
-                } else {
-                    innerTubeClient.playerMweb(
-                        videoId = videoId,
-                        poToken = pot.poToken,
-                        visitorData = pot.visitorData,
-                        signatureTimestamp = sts,
-                        clientVersion = pot.clientVersion,
-                    )
-                }
-                InnerTubeParser.parsePlayerStreamBundle(raw, videoId) { rawUrl, cipher ->
-                    newPipeResolver.decodeHtml5StreamUrl(videoId, rawUrl, cipher)
-                }?.copy(debugSourceLabel = "InnerTube ${pot.clientName}+PoT")
-                    ?: error("${pot.clientName}+poToken returned no playable formats")
-            }.onSuccess { bundle ->
-                return Result.success(attachPoToken(bundle, pot.poToken))
-            }.onFailure { errors.add("InnerTube(${pot.clientName}+PoT): ${it.message}") }
-        } else {
-            errors.add("WebViewPoToken: timed out")
+            if (bundle.audioStreams.isNotEmpty() || bundle.videoStreams.isNotEmpty() || !bundle.hlsManifestUrl.isNullOrBlank()) {
+                return Result.success(bundle.copy(debugSourceLabel = "NewPipeExtractor v0.27.2"))
+            }
+            errors.add("NewPipe: empty streams")
+        } catch (t: Throwable) {
+            errors.add("NewPipe: ${t.message ?: t.javaClass.simpleName}")
         }
 
-        // 3. Direct InnerTube ANDROID player (paired with ChunkedRangeDataSource)
-        runCatching {
-            val raw = innerTubeClient.playerAndroid(videoId)
-            InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
-                ?.copy(debugSourceLabel = "InnerTube ANDROID")
-                ?: error("ANDROID returned no playable formats")
-        }.onSuccess { return Result.success(it) }
-            .onFailure { errors.add("InnerTube(Android): ${it.message}") }
-
-        // 4. NewPipeExtractor v0.27.2 (on-device cipher decoding)
-        newPipeResolver.resolve(videoId)
-            .onSuccess { bundle ->
-                if (bundle.audioStreams.isNotEmpty() || bundle.videoStreams.isNotEmpty() || !bundle.hlsManifestUrl.isNullOrBlank()) {
-                    return Result.success(bundle.copy(debugSourceLabel = "NewPipeExtractor v0.27.2"))
-                }
+        // (b) Direct InnerTube ANDROID_VR client
+        try {
+            val bundle = withTimeout(STEP_TIMEOUT_MS) {
+                val vd = cachedVisitorData ?: innerTubeClient.fetchFreshVisitorData()?.also { cachedVisitorData = it }
+                val raw = innerTubeClient.playerAndroidVr(videoId, visitorData = vd)
+                InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
+                    ?.copy(debugSourceLabel = "InnerTube ANDROID_VR")
+                    ?: error("ANDROID_VR returned no playable formats")
             }
-            .onFailure { errors.add("NewPipe: ${it.message}") }
+            return Result.success(bundle)
+        } catch (t: Throwable) {
+            cachedVisitorData = null
+            errors.add("ANDROID_VR: ${t.message ?: t.javaClass.simpleName}")
+        }
+
+        // (c) Direct InnerTube IOS client
+        try {
+            val bundle = withTimeout(STEP_TIMEOUT_MS) {
+                val raw = innerTubeClient.playerIos(videoId)
+                InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
+                    ?.copy(debugSourceLabel = "InnerTube IOS")
+                    ?: error("IOS returned no playable formats")
+            }
+            return Result.success(bundle)
+        } catch (t: Throwable) {
+            errors.add("IOS: ${t.message ?: t.javaClass.simpleName}")
+        }
+
+        // (d) Direct InnerTube TVHTML5_SIMPLY_EMBEDDED_PLAYER / ANDROID client
+        try {
+            val bundle = withTimeout(STEP_TIMEOUT_MS) {
+                val raw = innerTubeClient.playerTvEmbedded(videoId)
+                InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
+                    ?.copy(debugSourceLabel = "InnerTube TV_EMBED")
+                    ?: error("TV_EMBED returned no playable formats")
+            }
+            return Result.success(bundle)
+        } catch (t: Throwable) {
+            errors.add("TV_EMBED: ${t.message ?: t.javaClass.simpleName}")
+        }
+
+        try {
+            val bundle = withTimeout(STEP_TIMEOUT_MS) {
+                val raw = innerTubeClient.playerAndroid(videoId)
+                InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
+                    ?.copy(debugSourceLabel = "InnerTube ANDROID")
+                    ?: error("ANDROID returned no playable formats")
+            }
+            return Result.success(bundle)
+        } catch (t: Throwable) {
+            errors.add("ANDROID: ${t.message ?: t.javaClass.simpleName}")
+        }
 
         return Result.failure(
-            IllegalStateException("Unable to resolve playable streams for $videoId [${errors.joinToString(" | ")}]"),
-        )
-    }
-
-    private fun attachPoToken(bundle: StreamBundle, poToken: String?): StreamBundle {
-        if (poToken.isNullOrBlank()) return bundle
-        fun appendPot(url: String): String {
-            if (url.contains("pot=")) return url
-            val sep = if (url.contains('?')) '&' else '?'
-            return "$url${sep}pot=${Uri.encode(poToken)}"
-        }
-        return bundle.copy(
-            audioStreams = bundle.audioStreams.map { it.copy(url = appendPot(it.url)) },
-            videoStreams = bundle.videoStreams.map { it.copy(url = appendPot(it.url)) },
+            IllegalStateException("All resolvers failed for $videoId [${errors.joinToString(" | ")}]"),
         )
     }
 
@@ -187,7 +173,7 @@ class StreamResolutionCoordinator @Inject constructor(
     }
 
     companion object {
-        // Invalidates any broken pre-Run-18 cached stream URLs on APK upgrade
-        private const val MIN_VALID_CACHE_EPOCH_MS = 1_797_862_500_000L
+        private const val STEP_TIMEOUT_MS = 8_000L
+        private const val MIN_VALID_CACHE_EPOCH_MS = 1_797_867_000_000L
     }
 }

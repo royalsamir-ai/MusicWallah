@@ -302,6 +302,71 @@ class InnerTubeClient @Inject constructor(
         )
     }
 
+    suspend fun playerIos(videoId: String): JsonObject {
+        val prefs = preferencesStore.snapshot()
+        val payload = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "IOS")
+                    put("clientVersion", IOS_CLIENT_VERSION)
+                    put("deviceMake", "Apple")
+                    put("deviceModel", "iPhone16,2")
+                    put("osName", "iPhone")
+                    put("osVersion", "18.3.2.22D82")
+                    put("hl", prefs.languageCode)
+                    put("gl", prefs.countryCode)
+                }
+            }
+            put("videoId", videoId)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+        }
+        return postJson(
+            url = "$YOUTUBE_API_BASE/player?prettyPrint=false",
+            payload = payload,
+            useMusicOrigin = false,
+            useAuth = false,
+            includeWebHeaders = false,
+            extraHeaders = mapOf(
+                "User-Agent" to IOS_USER_AGENT,
+                "X-YouTube-Client-Name" to "5",
+                "X-YouTube-Client-Version" to IOS_CLIENT_VERSION,
+            ),
+        )
+    }
+
+    suspend fun playerTvEmbedded(videoId: String): JsonObject {
+        val prefs = preferencesStore.snapshot()
+        val payload = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "TVHTML5_SIMPLY_EMBEDDED_PLAYER")
+                    put("clientVersion", "2.0")
+                    put("hl", prefs.languageCode)
+                    put("gl", prefs.countryCode)
+                }
+                putJsonObject("thirdParty") {
+                    put("embedUrl", "https://www.youtube.com/")
+                }
+            }
+            put("videoId", videoId)
+            put("contentCheckOk", true)
+            put("racyCheckOk", true)
+        }
+        return postJson(
+            url = "$YOUTUBE_API_BASE/player?prettyPrint=false",
+            payload = payload,
+            useMusicOrigin = false,
+            useAuth = false,
+            includeWebHeaders = false,
+            extraHeaders = mapOf(
+                "User-Agent" to "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+                "X-YouTube-Client-Name" to "85",
+                "X-YouTube-Client-Version" to "2.0",
+            ),
+        )
+    }
+
     suspend fun playerIosMusic(videoId: String): JsonObject {
         val prefs = preferencesStore.snapshot()
         val payload = buildJsonObject {
@@ -486,6 +551,9 @@ class InnerTubeClient @Inject constructor(
             "com.google.android.youtube/20.10.38 (Linux; U; Android 15; en_US) gzip"
         private const val ANDROID_VR_USER_AGENT =
             "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        private const val IOS_CLIENT_VERSION = "20.10.4"
+        private const val IOS_USER_AGENT =
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
         private const val IOS_MUSIC_USER_AGENT =
             "com.google.ios.youtubemusic/7.21.50 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)"
     }

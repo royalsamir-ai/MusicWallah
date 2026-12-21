@@ -427,8 +427,26 @@ class MusicWallahPlaybackService : MediaSessionService() {
             mediaSession: MediaSession,
             controller: MediaSession.ControllerInfo,
             mediaItems: MutableList<MediaItem>,
-        ): ListenableFuture<MutableList<MediaItem>> {
-            val resolved = mediaItems.map { item ->
+        ): ListenableFuture<MutableList<MediaItem>> =
+            Futures.immediateFuture(restoreMediaItemUris(mediaItems))
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+            Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(
+                    restoreMediaItemUris(mediaItems),
+                    startIndex,
+                    startPositionMs,
+                ),
+            )
+
+        private fun restoreMediaItemUris(mediaItems: List<MediaItem>): MutableList<MediaItem> =
+            mediaItems.map { item ->
                 val uri = item.localConfiguration?.uri
                     ?: item.requestMetadata.mediaUri
                     ?: item.mediaId.takeIf { it.isNotBlank() }?.let { id ->
@@ -444,8 +462,6 @@ class MusicWallahPlaybackService : MediaSessionService() {
                     item
                 }
             }.toMutableList()
-            return Futures.immediateFuture(resolved)
-        }
 
         override fun onCustomCommand(
             session: MediaSession,

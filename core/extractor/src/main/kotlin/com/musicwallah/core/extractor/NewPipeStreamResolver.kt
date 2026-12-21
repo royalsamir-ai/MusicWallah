@@ -18,6 +18,7 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
+import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamType
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -48,13 +49,12 @@ class NewPipeStreamResolver @Inject constructor(
         runCatching {
             ensureInitialized()
             val url = "https://www.youtube.com/watch?v=$videoId"
-            val extractor = ServiceList.YouTube.getStreamExtractor(url)
-            extractor.fetchPage()
+            val info = StreamInfo.getInfo(ServiceList.YouTube, url)
 
-            val isLive = extractor.streamType == StreamType.LIVE_STREAM ||
-                extractor.streamType == StreamType.AUDIO_LIVE_STREAM
+            val isLive = info.streamType == StreamType.LIVE_STREAM ||
+                info.streamType == StreamType.AUDIO_LIVE_STREAM
 
-            val audioStreams = extractor.audioStreams
+            val audioStreams = info.audioStreams
                 .filter { it.isUrl && it.content.isNotBlank() }
                 .map { stream ->
                     val mime = stream.format?.mimeType ?: "audio/webm"
@@ -73,7 +73,7 @@ class NewPipeStreamResolver @Inject constructor(
                         .thenByDescending { it.averageBitrateKbps },
                 )
 
-            val videoOnlyStreams = extractor.videoOnlyStreams
+            val videoOnlyStreams = info.videoOnlyStreams
                 .filter { it.isUrl && it.content.isNotBlank() }
                 .map { stream ->
                     VideoStreamOption(
@@ -89,7 +89,7 @@ class NewPipeStreamResolver @Inject constructor(
                     )
                 }
 
-            val muxedStreams = extractor.videoStreams
+            val muxedStreams = info.videoStreams
                 .filter { it.isUrl && it.content.isNotBlank() }
                 .map { stream ->
                     VideoStreamOption(
@@ -106,9 +106,7 @@ class NewPipeStreamResolver @Inject constructor(
                 }
 
             val subtitles = runCatching {
-                extractor.getSubtitles(MediaFormat.VTT)
-                    .ifEmpty { extractor.getSubtitles(MediaFormat.TTML) }
-                    .ifEmpty { extractor.subtitlesDefault }
+                info.subtitles
             }.getOrDefault(emptyList())
                 .filter { it.isUrl && it.content.isNotBlank() }
                 .map { sub ->
@@ -121,7 +119,7 @@ class NewPipeStreamResolver @Inject constructor(
                     )
                 }
 
-            val bestThumb = extractor.thumbnails
+            val bestThumb = info.thumbnails
                 .maxByOrNull { it.width * it.height }
                 ?.url
 
@@ -131,12 +129,12 @@ class NewPipeStreamResolver @Inject constructor(
 
             StreamBundle(
                 videoId = videoId,
-                title = extractor.name.orEmpty().ifBlank { "Unknown Track" },
-                author = extractor.uploaderName.orEmpty().ifBlank { "Unknown Artist" },
-                durationMs = extractor.length.coerceAtLeast(0L) * 1000L,
+                title = info.name.orEmpty().ifBlank { "Unknown Track" },
+                author = info.uploaderName.orEmpty().ifBlank { "Unknown Artist" },
+                durationMs = info.duration.coerceAtLeast(0L) * 1000L,
                 thumbnailUrl = upgradeYouTubeThumbnail(bestThumb),
                 isLive = isLive,
-                hlsManifestUrl = extractor.hlsUrl.takeIf { it.isNotBlank() },
+                hlsManifestUrl = info.hlsUrl.takeIf { !it.isNullOrBlank() },
                 audioStreams = audioStreams,
                 videoStreams = (videoOnlyStreams + muxedStreams).sortedByDescending { it.height },
                 subtitles = subtitles,
