@@ -60,6 +60,7 @@ class PlaybackController @Inject constructor(
     private var progressJob: Job? = null
     private var queueSnapshot: MutableList<Track> = mutableListOf()
     private var pendingPlayRequest: Triple<Track, List<Track>?, Boolean>? = null
+    @Volatile private var isResolvingStream: Boolean = false
 
     init {
         connect()
@@ -138,15 +139,32 @@ class PlaybackController @Inject constructor(
             pendingPlayRequest = Triple(track, list, startRadio)
         } else {
             if (mode == PlaybackMode.MUSIC_VIDEO_1080P) {
+                isResolvingStream = true
                 appScope.launch {
-                    val extras = resolveExtrasForMode(track.id, mode, _state.value.selectedSubtitleLang)
-                    withContext(mainDispatcher) {
-                        val mediaItems = queueSnapshot.mapIndexed { idx, t ->
-                            t.toMediaItem(mode, _state.value.selectedSubtitleLang, if (idx == startIndex) extras else null)
+                    try {
+                        val extras = resolveExtrasForMode(track.id, mode, _state.value.selectedSubtitleLang)
+                        if (extras == null) {
+                            // Graceful fallback: try Audio Mode so track still plays instead of stalling at 0:00
+                            withContext(mainDispatcher) {
+                                val fallbackItems = queueSnapshot.map {
+                                    it.toMediaItem(PlaybackMode.AUDIO_ONLY, null)
+                                }
+                                mc.setMediaItems(fallbackItems, startIndex, 0L)
+                                mc.prepare()
+                                mc.play()
+                            }
+                            return@launch
                         }
-                        mc.setMediaItems(mediaItems, startIndex, 0L)
-                        mc.prepare()
-                        mc.play()
+                        withContext(mainDispatcher) {
+                            val mediaItems = queueSnapshot.mapIndexed { idx, t ->
+                                t.toMediaItem(mode, _state.value.selectedSubtitleLang, if (idx == startIndex) extras else null)
+                            }
+                            mc.setMediaItems(mediaItems, startIndex, 0L)
+                            mc.prepare()
+                            mc.play()
+                        }
+                    } finally {
+                        isResolvingStream = false
                     }
                 }
             } else {
@@ -184,7 +202,17 @@ class PlaybackController @Inject constructor(
         subtitleLang: String?,
     ): Bundle? {
         val prefs = preferencesStore.snapshot()
-        val bundle = streamResolverRepository.resolveStreams(videoId).getOrNull() ?: return null
+        val result = streamResolverRepository.resolveStreams(videoId)
+        val bundle = result.getOrNull()
+        if (bundle == null) {
+            _state.update {
+                it.copy(
+                    isBuffering = false,
+                    errorMessage = result.exceptionOrNull()?.message ?: "Unable to resolve playable stream. Tap Retry.",
+                )
+            }
+            return null
+        }
         val bestAudio = bundle.selectBestAudio(prefs.audioQuality)
         val bestVideo = if (mode == PlaybackMode.MUSIC_VIDEO_1080P) bundle.selectBestVideo(prefs.videoQuality) else null
         val subtitle = subtitleLang?.let { lang ->
@@ -353,7 +381,7 @@ class PlaybackController @Inject constructor(
                                 bufferedPositionMs = mc.bufferedPosition.coerceAtLeast(0L),
                                 durationMs = dur,
                                 isPlaying = mc.isPlaying,
-                                isBuffering = mc.playbackState == Player.STATE_BUFFERING,
+                                isBuffering = isResolvingStream || mc.playbackState == Player.STATE_BUFFERING,
                             )
                         }
                     }

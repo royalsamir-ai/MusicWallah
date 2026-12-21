@@ -104,27 +104,47 @@ class InnerTubeClient @Inject constructor(
         )
     }
 
-    suspend fun playerAndroid(videoId: String): JsonObject {
+    suspend fun playerAndroid(
+        videoId: String,
+        poToken: String? = null,
+        visitorData: String? = null,
+    ): JsonObject {
         val prefs = preferencesStore.snapshot()
         val payload = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
                     put("clientName", "ANDROID")
-                    put("clientVersion", "20.10.38")
+                    put("clientVersion", ANDROID_CLIENT_VERSION)
                     put("androidSdkVersion", 35)
                     put("hl", prefs.languageCode)
                     put("gl", prefs.countryCode)
+                    if (!visitorData.isNullOrBlank()) {
+                        put("visitorData", visitorData)
+                    }
                 }
             }
             put("videoId", videoId)
             put("contentCheckOk", true)
             put("racyCheckOk", true)
+            if (!poToken.isNullOrBlank()) {
+                putJsonObject("serviceIntegrityDimensions") {
+                    put("poToken", poToken)
+                }
+            }
+        }
+        val extraHeaders = buildMap {
+            put("User-Agent", ANDROID_USER_AGENT)
+            put("X-YouTube-Client-Name", "3")
+            put("X-YouTube-Client-Version", ANDROID_CLIENT_VERSION)
+            if (!visitorData.isNullOrBlank()) put("X-Goog-Visitor-Id", visitorData)
         }
         return postJson(
             url = "$YOUTUBE_API_BASE/player?prettyPrint=false",
             payload = payload,
             useMusicOrigin = false,
             useAuth = false,
+            includeWebHeaders = false,
+            extraHeaders = extraHeaders,
         )
     }
 
@@ -149,6 +169,12 @@ class InnerTubeClient @Inject constructor(
             payload = payload,
             useMusicOrigin = false,
             useAuth = false,
+            includeWebHeaders = false,
+            extraHeaders = mapOf(
+                "User-Agent" to ANDROID_VR_USER_AGENT,
+                "X-YouTube-Client-Name" to "28",
+                "X-YouTube-Client-Version" to "1.61.48",
+            ),
         )
     }
 
@@ -174,6 +200,12 @@ class InnerTubeClient @Inject constructor(
             payload = payload,
             useMusicOrigin = true,
             useAuth = false,
+            includeWebHeaders = false,
+            extraHeaders = mapOf(
+                "User-Agent" to IOS_MUSIC_USER_AGENT,
+                "X-YouTube-Client-Name" to "26",
+                "X-YouTube-Client-Version" to "7.21.50",
+            ),
         )
     }
 
@@ -282,6 +314,8 @@ class InnerTubeClient @Inject constructor(
         useMusicOrigin: Boolean,
         useAuth: Boolean,
         sessionOverride: AccountSession? = null,
+        includeWebHeaders: Boolean = true,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): JsonObject = withContext(ioDispatcher) {
         val origin = if (useMusicOrigin) AuthHeaderBuilder.MUSIC_ORIGIN else AuthHeaderBuilder.YOUTUBE_ORIGIN
         val session = if (useAuth) sessionOverride ?: accountSessionStore.getActiveAccountSnapshot() else null
@@ -290,11 +324,16 @@ class InnerTubeClient @Inject constructor(
             .url(url)
             .header("Content-Type", "application/json")
             .header("Accept", "*/*")
-            .header("Origin", origin)
-            .header("X-Origin", origin)
-            .header("Referer", "$origin/")
-            .header("X-YouTube-Client-Name", if (useMusicOrigin) "67" else "1")
-            .header("X-YouTube-Client-Version", if (useMusicOrigin) WEB_REMIX_VERSION else "2.20261201.00.00")
+            .apply {
+                if (includeWebHeaders) {
+                    header("Origin", origin)
+                    header("X-Origin", origin)
+                    header("Referer", "$origin/")
+                    header("X-YouTube-Client-Name", if (useMusicOrigin) "67" else "1")
+                    header("X-YouTube-Client-Version", if (useMusicOrigin) WEB_REMIX_VERSION else "2.20261201.00.00")
+                }
+                extraHeaders.forEach { (k, v) -> header(k, v) }
+            }
             .post(payload.toString().toRequestBody(jsonMediaType))
 
         if (session != null && session.isAuthenticated) {
@@ -317,5 +356,12 @@ class InnerTubeClient @Inject constructor(
         private const val MUSIC_API_BASE = "https://music.youtube.com/youtubei/v1"
         private const val YOUTUBE_API_BASE = "https://www.youtube.com/youtubei/v1"
         private const val WEB_REMIX_VERSION = "1.20261201.01.00"
+        private const val ANDROID_CLIENT_VERSION = "20.10.38"
+        private const val ANDROID_USER_AGENT =
+            "com.google.android.youtube/20.10.38 (Linux; U; Android 15; en_US) gzip"
+        private const val ANDROID_VR_USER_AGENT =
+            "com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        private const val IOS_MUSIC_USER_AGENT =
+            "com.google.ios.youtubemusic/7.21.50 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X)"
     }
 }

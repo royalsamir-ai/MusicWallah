@@ -478,8 +478,13 @@ class MusicWallahPlaybackService : MediaSessionService() {
         } ?: return
 
         val prefs = preferencesStore.snapshot()
-        val bundle = streamResolverRepository.resolveStreams(videoId, forceRefresh = forceRefresh)
-            .getOrNull() ?: return
+        val bundle = streamResolverRepository.resolveStreams(videoId, forceRefresh = forceRefresh).getOrNull()
+        if (bundle == null) {
+            if (targetMode == PlaybackMode.MUSIC_VIDEO_1080P) {
+                preferencesStore.setPlaybackMode(PlaybackMode.AUDIO_ONLY)
+            }
+            return
+        }
 
         val bestAudio = bundle.selectBestAudio(prefs.audioQuality)
         val bestVideo = if (targetMode == PlaybackMode.MUSIC_VIDEO_1080P) {
