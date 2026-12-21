@@ -28,12 +28,8 @@ class PipedFallbackResolver @Inject constructor(
     private val json: Json,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
 ) {
-    private val instances = listOf(
-        "https://pipedapi.kavin.rocks",
-        "https://pipedapi.tokhmi.xyz",
-        "https://pipedapi.adminforge.de",
-        "https://api.piped.private.coffee",
-    )
+    // Dead/rate-limited public Piped instances removed; on-device InnerTube + NewPipeExtractor handle resolution.
+    private val instances: List<String> = emptyList()
 
     suspend fun resolve(videoId: String): Result<StreamBundle> = withContext(ioDispatcher) {
         var lastError: Throwable? = null

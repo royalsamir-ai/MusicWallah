@@ -226,6 +226,41 @@ fun NowPlayingScreen(
                     .background(MwColors.BrandInk.copy(alpha = 0.22f)),
             )
 
+            // Temporary Playback Debug Banner
+            Surface(
+                color = Color(0xD9991B1B),
+                border = BorderStroke(1.dp, Color(0xFFF87171)),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(
+                        text = "API: ${state.debugSourceApi}  |  HTTP: ${state.debugHttpStatus}",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "URL: ${if (state.debugStreamUrl == "NULL") "NULL" else state.debugStreamUrl.take(90)}",
+                        color = Color(0xFFFEE2E2),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "ERR: ${state.debugPlayerError}",
+                        color = Color(0xFFFECACA),
+                        fontSize = 10.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
             // Top Chrome: Circular Liquid Glass Collapse + Sliding Song/Video Capsule + Queue
             Row(
                 modifier = Modifier.fillMaxWidth(),

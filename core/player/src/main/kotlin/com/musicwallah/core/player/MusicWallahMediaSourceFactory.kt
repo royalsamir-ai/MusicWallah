@@ -8,6 +8,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -41,6 +42,13 @@ data class ActiveStreamSnapshot(
     val videoHeight: Int?,
 )
 
+data class StreamDebugSnapshot(
+    val sourceApi: String = "Idle",
+    val streamUrl: String = "NULL",
+    val httpStatus: String = "—",
+    val resolverError: String? = null,
+)
+
 /**
  * Non-blocking (zero ANR / zero NetworkOnMainThreadException) Media3 MediaSource.Factory:
  *  - For Audio Mode and auto-advancing queue tracks (`mw://track/{id}`), wraps OkHttpDataSource
@@ -63,8 +71,16 @@ class MusicWallahMediaSourceFactory @Inject constructor(
             ),
         )
 
+    private val _lastDebugEvent = MutableStateFlow(StreamDebugSnapshot())
+    val lastDebugEvent: StateFlow<StreamDebugSnapshot> = _lastDebugEvent.asStateFlow()
+
     private val baseHttpFactory: DataSource.Factory = DataSource.Factory {
-        ChunkedRangeDataSource(rawOkHttpFactory.createDataSource())
+        ChunkedRangeDataSource(rawOkHttpFactory.createDataSource()) { url, status ->
+            _lastDebugEvent.value = _lastDebugEvent.value.copy(
+                streamUrl = url,
+                httpStatus = status,
+            )
+        }
     }
 
     private fun headersForStreamUrl(url: String): Map<String, String> {
@@ -117,9 +133,23 @@ class MusicWallahMediaSourceFactory @Inject constructor(
                 ?: throw IOException("Missing videoId in URI: $uri")
 
             val (prefs, bundle) = runBlocking {
+                _lastDebugEvent.value = StreamDebugSnapshot(
+                    sourceApi = "Resolving $videoId...",
+                    streamUrl = "NULL",
+                    httpStatus = "Pending",
+                    resolverError = null,
+                )
                 val p = preferencesStore.snapshot()
                 val b = streamResolverRepository.resolveStreams(videoId)
-                    .getOrElse { err -> throw IOException("Stream resolution failed for $videoId: ${err.message}", err) }
+                    .getOrElse { err ->
+                        _lastDebugEvent.value = StreamDebugSnapshot(
+                            sourceApi = "Resolver Failed ($videoId)",
+                            streamUrl = "NULL",
+                            httpStatus = "ERR",
+                            resolverError = err.message ?: "Unknown resolution failure",
+                        )
+                        throw IOException("Stream resolution failed for $videoId: ${err.message}", err)
+                    }
                 p to b
             }
 
@@ -128,7 +158,22 @@ class MusicWallahMediaSourceFactory @Inject constructor(
             val resolvedUrl = bestAudio?.url
                 ?: fallbackMuxed?.url
                 ?: bundle.hlsManifestUrl
-                ?: throw IOException("No playable audio stream found for $videoId")
+                ?: run {
+                    _lastDebugEvent.value = StreamDebugSnapshot(
+                        sourceApi = bundle.debugSourceLabel.ifBlank { bundle.engine.name },
+                        streamUrl = "NULL",
+                        httpStatus = "NO_STREAM",
+                        resolverError = "No playable audio stream found for $videoId",
+                    )
+                    throw IOException("No playable audio stream found for $videoId")
+                }
+
+            _lastDebugEvent.value = StreamDebugSnapshot(
+                sourceApi = bundle.debugSourceLabel.ifBlank { bundle.engine.name },
+                streamUrl = resolvedUrl,
+                httpStatus = "Opening...",
+                resolverError = null,
+            )
 
             _lastResolvedStream.value = ActiveStreamSnapshot(
                 bundle = bundle,
@@ -188,6 +233,27 @@ class MusicWallahMediaSourceFactory @Inject constructor(
 
     fun publishSnapshot(snapshot: ActiveStreamSnapshot) {
         _lastResolvedStream.value = snapshot
+        val url = if (snapshot.mode == PlaybackMode.MUSIC_VIDEO_1080P) {
+            snapshot.bundle.videoStreams.firstOrNull { it.height == snapshot.videoHeight }?.url
+                ?: snapshot.bundle.audioStreams.firstOrNull()?.url
+                ?: snapshot.bundle.hlsManifestUrl
+        } else {
+            snapshot.bundle.audioStreams.firstOrNull()?.url ?: snapshot.bundle.hlsManifestUrl
+        }
+        _lastDebugEvent.value = _lastDebugEvent.value.copy(
+            sourceApi = snapshot.bundle.debugSourceLabel.ifBlank { snapshot.bundle.engine.name },
+            streamUrl = url ?: "NULL",
+            resolverError = null,
+        )
+    }
+
+    fun publishDebugError(sourceApi: String, streamUrl: String = "NULL", httpStatus: String = "ERR", error: String) {
+        _lastDebugEvent.value = StreamDebugSnapshot(
+            sourceApi = sourceApi,
+            streamUrl = streamUrl,
+            httpStatus = httpStatus,
+            resolverError = error,
+        )
     }
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
@@ -276,6 +342,7 @@ class MusicWallahMediaSourceFactory @Inject constructor(
 @OptIn(UnstableApi::class)
 private class ChunkedRangeDataSource(
     private val upstream: DataSource,
+    private val onHttpStatus: (url: String, status: String) -> Unit,
 ) : DataSource {
 
     private var baseSpec: DataSpec? = null
@@ -291,6 +358,7 @@ private class ChunkedRangeDataSource(
     }
 
     override fun open(dataSpec: DataSpec): Long {
+        val urlStr = dataSpec.uri.toString()
         val host = dataSpec.uri.host.orEmpty()
         val client = runCatching { dataSpec.uri.getQueryParameter("c").orEmpty() }.getOrDefault("")
         val needsChunking = host.contains("googlevideo.com", ignoreCase = true) &&
@@ -299,7 +367,20 @@ private class ChunkedRangeDataSource(
 
         if (!needsChunking) {
             chunkedMode = false
-            return upstream.open(dataSpec)
+            return try {
+                val len = upstream.open(dataSpec)
+                val statusLabel = if (upstream.responseHeaders.containsKey("Content-Range") ||
+                    upstream.responseHeaders.containsKey("content-range")
+                ) "HTTP 206" else "HTTP 200"
+                onHttpStatus(urlStr, statusLabel)
+                len
+            } catch (e: HttpDataSource.InvalidResponseCodeException) {
+                onHttpStatus(urlStr, "HTTP ${e.responseCode}")
+                throw e
+            } catch (e: Throwable) {
+                onHttpStatus(urlStr, "ERR: ${e.javaClass.simpleName}")
+                throw e
+            }
         }
 
         chunkedMode = true
@@ -335,9 +416,18 @@ private class ChunkedRangeDataSource(
             .setPosition(currentPos)
             .setLength(len)
             .build()
-        val openedLen = upstream.open(chunkSpec)
-        parseTotalFromHeaders()
-        return openedLen
+        return try {
+            val openedLen = upstream.open(chunkSpec)
+            parseTotalFromHeaders()
+            onHttpStatus(spec.uri.toString(), "HTTP 206 (chunk)")
+            openedLen
+        } catch (e: HttpDataSource.InvalidResponseCodeException) {
+            onHttpStatus(spec.uri.toString(), "HTTP ${e.responseCode}")
+            throw e
+        } catch (e: Throwable) {
+            onHttpStatus(spec.uri.toString(), "ERR: ${e.javaClass.simpleName}")
+            throw e
+        }
     }
 
     private fun parseTotalFromHeaders() {

@@ -34,6 +34,10 @@ data class PlaybackUiState(
     val selectedSubtitleLang: String? = null,
     val backdrop: BackdropMedia? = null,
     val errorMessage: String? = null,
+    val debugSourceApi: String = "Idle",
+    val debugStreamUrl: String = "NULL",
+    val debugHttpStatus: String = "—",
+    val debugPlayerError: String = "None",
 ) {
     val hasActiveTrack: Boolean get() = currentTrack != null
     val progress: Float

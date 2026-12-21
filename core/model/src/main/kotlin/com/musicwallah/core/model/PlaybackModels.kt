@@ -84,6 +84,7 @@ data class StreamBundle(
     val subtitles: List<SubtitleOption> = emptyList(),
     val playbackTrackingUrl: String? = null,
     val engine: StreamSourceEngine,
+    val debugSourceLabel: String = engine.name,
     val resolvedAtEpochMs: Long = System.currentTimeMillis(),
     val expiresAtEpochMs: Long = System.currentTimeMillis() + DEFAULT_TTL_MS,
 ) {

@@ -26,7 +26,7 @@ kotlinxCollectionsImmutable = "0.4.0"
 
 okhttp = "5.5.1"
 coil = "3.7.0"
-newpipeExtractor = "v0.27.1"
+newpipeExtractor = "v0.27.2"
 desugarJdkLibsNio = "2.1.5"
 javaxInject = "1"
 

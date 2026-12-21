@@ -8,6 +8,7 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
@@ -108,6 +109,18 @@ class PlaybackController @Inject constructor(
                 }
             }
         }
+        appScope.launch {
+            mediaSourceFactory.lastDebugEvent.collect { dbg ->
+                _state.update { current ->
+                    current.copy(
+                        debugSourceApi = dbg.sourceApi,
+                        debugStreamUrl = dbg.streamUrl,
+                        debugHttpStatus = dbg.httpStatus,
+                        debugPlayerError = dbg.resolverError ?: current.debugPlayerError,
+                    )
+                }
+            }
+        }
     }
 
     private fun observePreferences() {
@@ -129,8 +142,14 @@ class PlaybackController @Inject constructor(
                 currentTrack = track,
                 queue = queueSnapshot.toList(),
                 currentIndex = startIndex,
+                durationMs = track.durationMs.coerceAtLeast(0L),
+                positionMs = 0L,
                 isBuffering = true,
                 errorMessage = null,
+                debugSourceApi = "Resolving ${track.id}...",
+                debugStreamUrl = "NULL",
+                debugHttpStatus = "Pending",
+                debugPlayerError = "None",
             )
         }
 
@@ -205,10 +224,18 @@ class PlaybackController @Inject constructor(
         val result = streamResolverRepository.resolveStreams(videoId)
         val bundle = result.getOrNull()
         if (bundle == null) {
+            val msg = result.exceptionOrNull()?.message ?: "Unable to resolve playable stream. Tap Retry."
+            mediaSourceFactory.publishDebugError(
+                sourceApi = "Resolver Failed ($videoId)",
+                streamUrl = "NULL",
+                httpStatus = "ERR",
+                error = msg,
+            )
             _state.update {
                 it.copy(
                     isBuffering = false,
-                    errorMessage = result.exceptionOrNull()?.message ?: "Unable to resolve playable stream. Tap Retry.",
+                    errorMessage = msg,
+                    debugPlayerError = msg,
                 )
             }
             return null
@@ -444,10 +471,25 @@ class PlaybackController @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            var cause: Throwable? = error
+            var httpCode: Int? = null
+            var rootMsg: String? = error.localizedMessage
+            while (cause != null) {
+                if (cause is HttpDataSource.InvalidResponseCodeException) {
+                    httpCode = cause.responseCode
+                }
+                if (!cause.message.isNullOrBlank()) {
+                    rootMsg = cause.message
+                }
+                cause = cause.cause
+            }
+            val fullErr = "${error.errorCodeName}: ${rootMsg ?: "Unknown ExoPlayer error"}"
             _state.update {
                 it.copy(
                     isBuffering = false,
-                    errorMessage = error.localizedMessage ?: "Stream playback interrupted. Tap Retry.",
+                    errorMessage = fullErr,
+                    debugHttpStatus = httpCode?.let { code -> "HTTP $code" } ?: it.debugHttpStatus,
+                    debugPlayerError = fullErr,
                 )
             }
         }

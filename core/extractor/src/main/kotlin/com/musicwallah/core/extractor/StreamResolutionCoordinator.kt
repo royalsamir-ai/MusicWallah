@@ -91,6 +91,7 @@ class StreamResolutionCoordinator @Inject constructor(
             val vd = cachedVisitorData ?: innerTubeClient.fetchFreshVisitorData()?.also { cachedVisitorData = it }
             val raw = innerTubeClient.playerAndroidVr(videoId, visitorData = vd)
             InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
+                ?.copy(debugSourceLabel = "InnerTube ANDROID_VR")
                 ?: error("ANDROID_VR returned no playable formats")
         }.onSuccess { return Result.success(it) }
             .onFailure {
@@ -122,7 +123,8 @@ class StreamResolutionCoordinator @Inject constructor(
                 }
                 InnerTubeParser.parsePlayerStreamBundle(raw, videoId) { rawUrl, cipher ->
                     newPipeResolver.decodeHtml5StreamUrl(videoId, rawUrl, cipher)
-                } ?: error("${pot.clientName}+poToken returned no playable formats")
+                }?.copy(debugSourceLabel = "InnerTube ${pot.clientName}+PoT")
+                    ?: error("${pot.clientName}+poToken returned no playable formats")
             }.onSuccess { bundle ->
                 return Result.success(attachPoToken(bundle, pot.poToken))
             }.onFailure { errors.add("InnerTube(${pot.clientName}+PoT): ${it.message}") }
@@ -134,23 +136,19 @@ class StreamResolutionCoordinator @Inject constructor(
         runCatching {
             val raw = innerTubeClient.playerAndroid(videoId)
             InnerTubeParser.parsePlayerStreamBundle(raw, videoId)
+                ?.copy(debugSourceLabel = "InnerTube ANDROID")
                 ?: error("ANDROID returned no playable formats")
         }.onSuccess { return Result.success(it) }
             .onFailure { errors.add("InnerTube(Android): ${it.message}") }
 
-        // 4. NewPipeExtractor (on-device cipher decoding)
+        // 4. NewPipeExtractor v0.27.2 (on-device cipher decoding)
         newPipeResolver.resolve(videoId)
             .onSuccess { bundle ->
                 if (bundle.audioStreams.isNotEmpty() || bundle.videoStreams.isNotEmpty() || !bundle.hlsManifestUrl.isNullOrBlank()) {
-                    return Result.success(bundle)
+                    return Result.success(bundle.copy(debugSourceLabel = "NewPipeExtractor v0.27.2"))
                 }
             }
             .onFailure { errors.add("NewPipe: ${it.message}") }
-
-        // 5. Failover: Public Piped API instances
-        pipedFallbackResolver.resolve(videoId)
-            .onSuccess { return Result.success(it) }
-            .onFailure { errors.add("Piped: ${it.message}") }
 
         return Result.failure(
             IllegalStateException("Unable to resolve playable streams for $videoId [${errors.joinToString(" | ")}]"),
