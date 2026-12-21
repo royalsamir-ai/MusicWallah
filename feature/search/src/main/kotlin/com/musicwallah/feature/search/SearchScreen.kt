@@ -117,14 +117,6 @@ fun SearchScreen(
                         IconButton(onClick = { viewModel.onQueryChange("") }) {
                             Icon(Icons.Rounded.Close, "Clear", tint = MwColors.BrandInkSecondary)
                         }
-                    } else {
-                        item {
-                            FriendlyEmptyState(
-                                title = "Find your next obsession",
-                                subtitle = "Search any song, artist, album, or paste a YouTube link to stream instantly.",
-                                icon = Icons.Rounded.Search,
-                            )
-                        }
                     }
                 },
                 colors = OutlinedTextFieldDefaults.colors(
@@ -193,14 +185,6 @@ fun SearchScreen(
                                 onClick = { viewModel.onItemClick(item, section, onOpenNowPlaying) },
                             )
                         }
-                    } else {
-                        item {
-                            FriendlyEmptyState(
-                                title = "Find your next obsession",
-                                subtitle = "Search any song, artist, album, or paste a YouTube link to stream instantly.",
-                                icon = Icons.Rounded.Search,
-                            )
-                        }
                     }
                 }
             }
@@ -231,14 +215,6 @@ fun SearchScreen(
                                     }
                                 }
                             }
-                        }
-                    } else {
-                        item {
-                            FriendlyEmptyState(
-                                title = "Find your next obsession",
-                                subtitle = "Search any song, artist, album, or paste a YouTube link to stream instantly.",
-                                icon = Icons.Rounded.Search,
-                            )
                         }
                     }
                 }
