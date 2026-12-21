@@ -54,6 +54,7 @@ import com.musicwallah.core.model.DownloadStatus
 import com.musicwallah.core.model.ExportFormat
 import com.musicwallah.core.ui.LiquidGlassCard
 import com.musicwallah.core.ui.LiquidGlassChip
+import com.musicwallah.core.ui.LocalDownloadMotion
 import com.musicwallah.core.ui.LocalGlassBottomPadding
 import com.musicwallah.core.ui.MwColors
 
@@ -63,6 +64,7 @@ fun VaultScreen(
 ) {
     val ui by viewModel.uiState.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+    val downloadMotion = LocalDownloadMotion.current
 
     val capMb = (ui.cacheCapGb * 1024f).coerceAtLeast(1024f)
     val usedFraction = (ui.usedMb / capMb).coerceIn(0f, 1f)
@@ -150,8 +152,11 @@ fun VaultScreen(
 
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
-                            onClick = viewModel::downloadCurrentTrack,
-                            colors = ButtonDefaults.buttonColors(containerColor = MwColors.BrandPinkDeep),
+                            onClick = {
+                                viewModel.downloadCurrentTrack()
+                                downloadMotion?.onImpactFeedback?.invoke()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MwColors.Accent),
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier.weight(1f),
                         ) {

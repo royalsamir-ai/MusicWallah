@@ -133,7 +133,7 @@ fun StudioScreen(
                 if (fx.estimatedBpm > 0f) {
                     Box(
                         modifier = Modifier
-                            .liquidGlass(shape = RoundedCornerShape(999.dp), cornerRadius = 999.dp, tint = Color(0xDCFFF5D6), bottomTint = Color(0xCCFCE9EF), elevation = 6.dp)
+                            .liquidGlass(shape = RoundedCornerShape(999.dp), cornerRadius = 999.dp, tint = MwColors.Card, bottomTint = Color(0xFF141416), elevation = 6.dp)
                             .padding(horizontal = 12.dp, vertical = 5.dp),
                     ) {
                         Text(
@@ -973,7 +973,7 @@ private fun EqCurveCanvas(gains: List<Float>, enabled: Boolean) {
             .clip(RoundedCornerShape(16.dp))
             .background(
                 Brush.verticalGradient(
-                    listOf(Color(0xD8FFFBF6), Color(0xC8F0EAF8)),
+                    listOf(Color(0xFF161618), Color(0xFF1C1C1E)),
                 ),
             ),
     ) {

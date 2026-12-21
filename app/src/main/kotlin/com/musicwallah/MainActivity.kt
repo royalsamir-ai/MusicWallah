@@ -15,6 +15,7 @@ import androidx.lifecycle.lifecycleScope
 import com.musicwallah.core.common.ParsedMediaLink
 import com.musicwallah.core.common.YouTubeUrlParser
 import com.musicwallah.core.domain.GetTrackForPlayUseCase
+import com.musicwallah.core.downloads.BulkDownloadManager
 import com.musicwallah.core.player.PlaybackController
 import com.musicwallah.core.recognition.GhostDjController
 import com.musicwallah.core.remoteconfig.SheetsAnalyticsClient
@@ -30,6 +31,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var getTrackForPlayUseCase: GetTrackForPlayUseCase
     @Inject lateinit var analyticsClient: SheetsAnalyticsClient
     @Inject lateinit var ghostDjController: GhostDjController
+    @Inject lateinit var bulkDownloadManager: BulkDownloadManager
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -40,7 +42,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
-        // Phase 7: lightweight anonymous daily ping (only fires if webhook URL configured)
         analyticsClient.sendDailyActivePingIfDue(appVersion = BuildConfig.VERSION_NAME)
 
         val openRecognize = intent?.dataString == "musicwallah://recognize"
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
                 MusicWallahRoot(
                     playbackController = playbackController,
                     ghostDjController = ghostDjController,
+                    bulkDownloadManager = bulkDownloadManager,
                     startInRecognizeMode = openRecognize,
                 )
             }

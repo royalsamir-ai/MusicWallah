@@ -66,6 +66,7 @@ import com.musicwallah.core.model.AudioQualityPreset
 import com.musicwallah.core.model.VideoQualityPreset
 import com.musicwallah.core.ui.LiquidGlassCard
 import com.musicwallah.core.ui.LiquidGlassChip
+import com.musicwallah.core.ui.LocalMwFeedback
 import com.musicwallah.core.ui.MwColors
 import com.musicwallah.core.ui.liquidGlass
 
@@ -82,6 +83,7 @@ fun SettingsScreen(
     val remoteCfg by viewModel.remoteConfig.collectAsStateWithLifecycle()
     val vip by viewModel.vipEntitlement.collectAsStateWithLifecycle()
     val alarm by viewModel.alarmConfig.collectAsStateWithLifecycle()
+    val feedback = LocalMwFeedback.current
 
     if (state.showWebViewLogin) {
         YouTubeAuthWebViewScreen(
@@ -110,21 +112,44 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .liquidGlass(shape = RoundedCornerShape(22.dp), cornerRadius = 22.dp, tint = Color(0xDCFCE9EF), bottomTint = Color(0xCCF0EAF8), elevation = 10.dp),
+                        .liquidGlass(shape = RoundedCornerShape(20.dp), cornerRadius = 20.dp, tint = MwColors.Card, bottomTint = Color(0xFF141416), elevation = 10.dp),
                 ) {
-                    Icon(Icons.Rounded.ReceiptLong, null, tint = MwColors.BrandPinkDeep, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.ReceiptLong, null, tint = MwColors.Accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Wrapped", color = MwColors.BrandInk)
+                    Text("Wrapped", color = MwColors.InkPrimary)
                 }
                 Button(
                     onClick = onOpenSocial,
                     colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .liquidGlass(shape = RoundedCornerShape(22.dp), cornerRadius = 22.dp, tint = Color(0xDCF0EAF8), bottomTint = Color(0xCCFCE9EF), elevation = 10.dp),
+                        .liquidGlass(shape = RoundedCornerShape(20.dp), cornerRadius = 20.dp, tint = MwColors.Card, bottomTint = Color(0xFF141416), elevation = 10.dp),
                 ) {
-                    Text("P2P & Rooms", color = MwColors.BrandInk)
+                    Text("P2P & Rooms", color = MwColors.InkPrimary)
+                }
+            }
+        }
+
+        // Tactile Haptics & Futuristic UI Sound Effects (with Mute Toggle)
+        if (feedback != null) {
+            item {
+                LiquidGlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Tactile Feel & UI Audio", style = MaterialTheme.typography.titleMedium, color = MwColors.InkPrimary)
+                        SettingToggle(
+                            title = "Micro-Haptic Vibration",
+                            subtitle = "Subtle tick & impact pulses on press and download",
+                            checked = feedback.hapticsEnabled,
+                            onChange = feedback::setHapticsEnabled,
+                        )
+                        SettingToggle(
+                            title = "Soft Futuristic UI Sounds",
+                            subtitle = if (feedback.soundEnabled) "Audio feedback ON" else "Muted (silent mode)",
+                            checked = feedback.soundEnabled,
+                            onChange = feedback::setSoundEnabled,
+                        )
+                    }
                 }
             }
         }
@@ -132,8 +157,8 @@ fun SettingsScreen(
         // Phase 7: Cross-Promotion "Explore Study Wallah" Banner
         item {
             LiquidGlassCard(
-                cornerRadius = 26.dp,
-                tint = Color(0xCCFCE9EF),
+                cornerRadius = 22.dp,
+                tint = Color(0xFF1C1C1E),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { viewModel.openExternalUrl(remoteCfg.studyWallahUrl) },

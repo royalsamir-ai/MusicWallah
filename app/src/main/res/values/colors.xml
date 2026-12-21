@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Exact Music Wallah Mascot Brand Palette -->
-    <color name="brand_cream_bg">#FFFEF5EC</color>
-    <color name="brand_card">#FFFFFBF6</color>
-    <color name="brand_blush">#FFFCE9EF</color>
-    <color name="brand_lavender_soft">#FFF0EAF8</color>
-    <color name="brand_ink">#FF252A45</color>
-    <color name="brand_ink_secondary">#FF5C5E78</color>
-    <color name="brand_pink">#FFED9BB0</color>
-    <color name="brand_pink_deep">#FFD86B8B</color>
-    <color name="brand_lavender">#FFAA98CF</color>
-    <color name="brand_lavender_deep">#FF7B66B0</color>
-    <color name="brand_butter">#FFFAE19A</color>
+    <!-- Music Wallah True OLED Dark Palette + 1 Vibrant Accent -->
+    <color name="brand_cream_bg">#FF000000</color>
+    <color name="brand_card">#FF1C1C1E</color>
+    <color name="brand_blush">#FF2C2C2E</color>
+    <color name="brand_lavender_soft">#FF2C2C2E</color>
+    <color name="brand_ink">#FFFFFFFF</color>
+    <color name="brand_ink_secondary">#FFAEAEB2</color>
+    <color name="brand_pink">#FFFF4F8B</color>
+    <color name="brand_pink_deep">#FFFF4F8B</color>
+    <color name="brand_lavender">#FFAEAEB2</color>
+    <color name="brand_lavender_deep">#FFFFFFFF</color>
+    <color name="brand_butter">#FFFFFFFF</color>
 </resources>

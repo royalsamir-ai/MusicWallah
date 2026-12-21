@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,8 +49,10 @@ import com.musicwallah.core.model.ArtistRef
 import com.musicwallah.core.model.SearchFilter
 import com.musicwallah.core.model.Track
 import com.musicwallah.core.ui.ErrorRetryCard
+import com.musicwallah.core.ui.FriendlyEmptyState
 import com.musicwallah.core.ui.LiquidGlassCard
 import com.musicwallah.core.ui.LiquidGlassChip
+import com.musicwallah.core.ui.ListShimmerSkeleton
 import com.musicwallah.core.ui.LocalGlassBottomPadding
 import com.musicwallah.core.ui.MwColors
 import com.musicwallah.core.ui.SectionHeader
@@ -88,11 +89,11 @@ fun SearchScreen(
                 .liquidGlass(
                     shape = RoundedCornerShape(999.dp),
                     cornerRadius = 999.dp,
-                    tint = Color(0xCEFFFBF6),
-                    bottomTint = Color(0xC2F7ECF4),
-                    accentHighlight = if (state.detectedUrl) MwColors.BrandLavenderDeep else MwColors.BrandPink,
+                    tint = Color(0xEC1C1C1E),
+                    bottomTint = Color(0xF2141416),
+                    accentHighlight = if (state.detectedUrl) MwColors.Accent else Color.White,
                     elevation = 12.dp,
-                    borderWidth = 1.3.dp,
+                    borderWidth = 1.dp,
                 ),
         ) {
             OutlinedTextField(
@@ -115,6 +116,14 @@ fun SearchScreen(
                     if (state.query.isNotEmpty()) {
                         IconButton(onClick = { viewModel.onQueryChange("") }) {
                             Icon(Icons.Rounded.Close, "Clear", tint = MwColors.BrandInkSecondary)
+                        }
+                    } else {
+                        item {
+                            FriendlyEmptyState(
+                                title = "Find your next obsession",
+                                subtitle = "Search any song, artist, album, or paste a YouTube link to stream instantly.",
+                                icon = Icons.Rounded.Search,
+                            )
                         }
                     }
                 },
@@ -160,16 +169,7 @@ fun SearchScreen(
         }
 
         when {
-            state.isLoading -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 56.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    CircularProgressIndicator(color = MwColors.BrandPinkDeep)
-                }
-            }
+            state.isLoading -> ListShimmerSkeleton(rowCount = 8)
             state.errorMessage != null -> ErrorRetryCard(
                 message = state.errorMessage.orEmpty(),
                 onRetry = { viewModel.submit(onOpenNowPlaying = onOpenNowPlaying) },
@@ -191,6 +191,14 @@ fun SearchScreen(
                             TrackRow(
                                 track = track,
                                 onClick = { viewModel.onItemClick(item, section, onOpenNowPlaying) },
+                            )
+                        }
+                    } else {
+                        item {
+                            FriendlyEmptyState(
+                                title = "Find your next obsession",
+                                subtitle = "Search any song, artist, album, or paste a YouTube link to stream instantly.",
+                                icon = Icons.Rounded.Search,
                             )
                         }
                     }
@@ -223,6 +231,14 @@ fun SearchScreen(
                                     }
                                 }
                             }
+                        }
+                    } else {
+                        item {
+                            FriendlyEmptyState(
+                                title = "Find your next obsession",
+                                subtitle = "Search any song, artist, album, or paste a YouTube link to stream instantly.",
+                                icon = Icons.Rounded.Search,
+                            )
                         }
                     }
                 }
@@ -270,6 +286,14 @@ fun SearchScreen(
                                     }
                                 }
                             }
+                        }
+                    } else {
+                        item {
+                            FriendlyEmptyState(
+                                title = "Find your next obsession",
+                                subtitle = "Search any song, artist, album, or paste a YouTube link to stream instantly.",
+                                icon = Icons.Rounded.Search,
+                            )
                         }
                     }
                 }

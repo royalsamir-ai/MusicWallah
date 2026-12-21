@@ -1,12 +1,8 @@
 package com.musicwallah.core.ui
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,15 +24,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,7 +43,8 @@ import coil3.compose.AsyncImage
 import com.musicwallah.core.player.PlaybackUiState
 
 /**
- * Apple Music iOS 26-inspired floating Liquid Glass MiniPlayer capsule.
+ * Floating glossy OLED dark Liquid Glass MiniPlayer capsule.
+ * Reports its center coordinate on tap so Now Playing morphs straight out of this pill.
  */
 @Composable
 fun MiniPlayer(
@@ -55,40 +55,42 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val track = state.currentTrack ?: return
+    val downloadMotion = LocalDownloadMotion.current
+    val tapFeedback = rememberTapFeedback()
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.975f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "miniPlayerPressScale",
-    )
-    val pillShape = RoundedCornerShape(28.dp)
+    var pillCenter by remember { mutableStateOf(Offset.Unspecified) }
+    val pillShape = RoundedCornerShape(22.dp)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+            .onGloballyPositioned { coords ->
+                val p = coords.positionInRoot()
+                pillCenter = Offset(p.x + coords.size.width / 2f, p.y + coords.size.height / 2f)
             }
+            .pressScale(interaction, pressedScale = 0.96f)
             .liquidGlass(
                 shape = pillShape,
-                cornerRadius = 28.dp,
-                tint = Color(0xCEFFFBF6),
-                bottomTint = Color(0xCCFDEBF1),
-                accentHighlight = MwColors.BrandPink,
-                elevation = 16.dp,
-                borderWidth = 1.35.dp,
-                sheenAlpha = 0.76f,
-                ambientShadowAlpha = 0.14f,
+                cornerRadius = 22.dp,
+                tint = Color(0xDC1C1C1E),
+                bottomTint = Color(0xEE121214),
+                accentHighlight = MwColors.Accent,
+                elevation = 20.dp,
+                borderWidth = 1.dp,
+                sheenAlpha = 0.14f,
+                ambientShadowAlpha = 0.65f,
             )
+            .spotlightCard(cornerRadius = 22.dp)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
-                onClick = onOpenNowPlaying,
+                onClick = {
+                    tapFeedback()
+                    if (pillCenter != Offset.Unspecified) {
+                        downloadMotion?.morphOriginCenter = pillCenter
+                    }
+                    onOpenNowPlaying()
+                },
             ),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -101,14 +103,9 @@ fun MiniPlayer(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .shadow(
-                            elevation = 6.dp,
-                            shape = RoundedCornerShape(14.dp),
-                            ambientColor = MwColors.BrandPink.copy(alpha = 0.30f),
-                            spotColor = MwColors.BrandLavenderDeep.copy(alpha = 0.25f),
-                        )
+                        .shadow(elevation = 8.dp, shape = RoundedCornerShape(14.dp), ambientColor = Color.Black, spotColor = Color.Black)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(MwColors.SurfaceElevated),
+                        .background(MwColors.CardElevated),
                 ) {
                     AsyncImage(
                         model = track.thumbnailUrl ?: track.bestArtwork,
@@ -124,7 +121,7 @@ fun MiniPlayer(
                             text = track.title,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MwColors.BrandInk,
+                            color = MwColors.InkPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -133,7 +130,7 @@ fun MiniPlayer(
                             Spacer(modifier = Modifier.width(6.dp))
                             LiveMiniBars(
                                 isPlaying = true,
-                                color = MwColors.BrandPinkDeep,
+                                color = MwColors.Accent,
                                 modifier = Modifier.size(width = 12.dp, height = 11.dp),
                             )
                         }
@@ -141,59 +138,65 @@ fun MiniPlayer(
                     Text(
                         text = track.artistDisplay,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MwColors.BrandInkSecondary,
+                        color = MwColors.InkSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onTogglePlayPause) {
+                IconButton(
+                    onClick = {
+                        tapFeedback()
+                        onTogglePlayPause()
+                    },
+                ) {
                     if (state.isBuffering) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = MwColors.BrandPinkDeep,
+                            modifier = Modifier.size(18.dp),
+                            color = MwColors.Accent,
                             strokeWidth = 2.dp,
                         )
                     } else {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "Play or pause",
-                            tint = MwColors.BrandInk,
+                            tint = Color.White,
                             modifier = Modifier.size(28.dp),
                         )
                     }
                 }
-                IconButton(onClick = onSkipNext) {
+                IconButton(
+                    onClick = {
+                        tapFeedback()
+                        onSkipNext()
+                    },
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next track",
-                        tint = MwColors.BrandInkSecondary,
+                        tint = MwColors.InkSecondary,
                         modifier = Modifier.size(24.dp),
                     )
                 }
             }
 
-            // Sleek glassy liquid progress ribbon nestled cleanly inside the capsule
+            // Sleek single-accent liquid progress hairline
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp)
+                    .padding(horizontal = 18.dp)
                     .padding(bottom = 5.dp)
-                    .height(3.dp)
+                    .height(2.5.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(MwColors.BrandInk.copy(alpha = 0.08f)),
+                    .background(Color.White.copy(alpha = 0.12f)),
             ) {
                 val frac = state.progress.coerceIn(0f, 1f)
                 if (frac > 0f) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(frac)
-                            .height(3.dp)
+                            .height(2.5.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(MwColors.BrandPinkDeep, MwColors.BrandLavender),
-                                ),
-                            ),
+                            .background(MwColors.Accent),
                     )
                 }
             }

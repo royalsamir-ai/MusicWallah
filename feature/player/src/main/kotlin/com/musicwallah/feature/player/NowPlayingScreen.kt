@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ClosedCaption
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MusicNote
@@ -93,6 +94,7 @@ import com.musicwallah.core.ui.LiquidGlassCard
 import com.musicwallah.core.ui.LiquidGlassPillButton
 import com.musicwallah.core.ui.LiquidGlassPlayOrb
 import com.musicwallah.core.ui.LiquidGlassSegmentedCapsule
+import com.musicwallah.core.ui.LocalDownloadMotion
 import com.musicwallah.core.ui.MwColors
 import com.musicwallah.core.ui.liquidGlass
 
@@ -109,6 +111,7 @@ fun NowPlayingScreen(
     val controller by viewModel.mediaController.collectAsStateWithLifecycle()
     val fx by viewModel.audioFxState.collectAsStateWithLifecycle()
 
+    val downloadMotion = LocalDownloadMotion.current
     val track = state.currentTrack
     var isDraggingSlider by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
@@ -718,7 +721,7 @@ fun NowPlayingScreen(
 
                     Spacer(Modifier.height(12.dp))
 
-                    // Bottom Liquid Glass Action Pills: Lyrics, Comments, Studio, Speed
+                    // Bottom Liquid Glass Action Pills: Lyrics, Save (Fly-to-Download!), Studio, Speed
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -727,22 +730,31 @@ fun NowPlayingScreen(
                         GlassActionChip(
                             label = "Lyrics",
                             onClick = onOpenLyrics,
-                            accent = accentSecondary,
+                            accent = Color.White,
                             modifier = Modifier.weight(1f),
+                        )
+                        GlassActionChip(
+                            label = "Save",
+                            icon = Icons.Rounded.Download,
+                            onClick = {
+                                downloadMotion?.triggerDownloadWithFly(track, androidx.compose.ui.geometry.Offset.Unspecified)
+                            },
+                            accent = MwColors.Accent,
+                            modifier = Modifier.weight(0.95f),
                         )
                         GlassActionChip(
                             label = "Comments",
                             icon = Icons.Rounded.ChatBubbleOutline,
                             onClick = viewModel::openComments,
-                            accent = MwColors.BrandInk,
-                            modifier = Modifier.weight(1.2f),
+                            accent = MwColors.InkSecondary,
+                            modifier = Modifier.weight(1.15f),
                         )
                         GlassActionChip(
                             label = "Studio",
                             icon = Icons.Rounded.Equalizer,
                             onClick = onOpenStudio,
-                            accent = accentPrimary,
-                            modifier = Modifier.weight(1f),
+                            accent = Color.White,
+                            modifier = Modifier.weight(0.95f),
                         )
                         GlassActionChip(
                             label = "${state.playbackSpeed}x",
@@ -756,7 +768,7 @@ fun NowPlayingScreen(
                                 }
                                 viewModel.setPlaybackSpeed(nextSpeed)
                             },
-                            accent = accentSecondary,
+                            accent = MwColors.InkSecondary,
                             modifier = Modifier.weight(0.75f),
                         )
                     }
@@ -766,9 +778,9 @@ fun NowPlayingScreen(
             if (isAppleGlass) {
                 LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 30.dp,
-                    tint = Color(0xB4FFFBF6),
-                    borderAlpha = 0.34f,
+                    cornerRadius = 24.dp,
+                    tint = Color(0xCC1C1C1E),
+                    borderAlpha = 0.22f,
                     content = controlDeck,
                 )
             } else {
@@ -852,16 +864,14 @@ private fun GlassActionChip(
         modifier = modifier
             .height(36.dp)
             .clip(shape)
-            .background(Color.White.copy(alpha = 0.56f))
+            .background(Color(0x992C2C2E))
             .border(
                 width = 1.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.90f), accent.copy(alpha = 0.25f)),
-                ),
+                color = Color.White.copy(alpha = 0.14f),
                 shape = shape,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
