@@ -1,0 +1,59 @@
+{
+  "configVersion": 1,
+  "audioGearItems": [
+    {
+      "id": "gear_chu2",
+      "name": "Moondrop Chu II",
+      "brand": "Moondrop",
+      "autoEqRating": "9.4 / 10 Harman",
+      "priceDisplay": "₹1,890",
+      "imageUrl": "",
+      "affiliateUrl": "https://www.headphonezone.in/search?q=Moondrop+Chu+II"
+    },
+    {
+      "id": "gear_kz_zsn",
+      "name": "KZ ZSN Pro X",
+      "brand": "KZ",
+      "autoEqRating": "8.8 / 10 V-Tune",
+      "priceDisplay": "₹1,499",
+      "imageUrl": "",
+      "affiliateUrl": "https://www.headphonezone.in/search?q=KZ+ZSN+Pro+X"
+    },
+    {
+      "id": "gear_xm5",
+      "name": "Sony WH-1000XM5",
+      "brand": "Sony",
+      "autoEqRating": "9.7 / 10 Studio",
+      "priceDisplay": "₹26,990",
+      "imageUrl": "",
+      "affiliateUrl": "https://www.amazon.in/s?k=Sony+WH-1000XM5"
+    },
+    {
+      "id": "gear_op_buds",
+      "name": "OnePlus Buds Pro 2",
+      "brand": "OnePlus",
+      "autoEqRating": "9.1 / 10 Bass",
+      "priceDisplay": "₹8,999",
+      "imageUrl": "",
+      "affiliateUrl": "https://www.amazon.in/s?k=OnePlus+Buds+Pro+2"
+    }
+  ],
+  "ghostDjInterludeLines": [
+    "You're vibing on Music Wallah — zero ads, zero limits.",
+    "Next track queued in studio quality. Enjoy the flow.",
+    "Tip: Open Studio to tune your earphones with AutoEq profiles."
+  ],
+  "communityLink": "https://t.me/MusicWallahHQ",
+  "studyWallahBannerTitle": "Explore Study Wallah",
+  "studyWallahBannerSubtitle": "Free distraction-free study companion for students.",
+  "studyWallahUrl": "https://studywallah.org",
+  "sheetsAnalyticsWebhookUrl": "",
+  "vipConfig": {
+    "isVipGateEnabled": false,
+    "monthlyPriceInr": 9,
+    "gatedFeatures": ["bulk_vault", "video_1080p", "live_mashup"],
+    "upiVpa": "",
+    "payeeName": "Music Wallah",
+    "verificationWebhookUrl": ""
+  }
+}
