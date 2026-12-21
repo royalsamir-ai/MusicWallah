@@ -156,12 +156,12 @@ fun ShelfCard(
                 .shadow(
                     elevation = 14.dp,
                     shape = artShape,
-                    ambientColor = MwColors.BrandInk.copy(alpha = 0.14f),
-                    spotColor = MwColors.BrandLavenderDeep.copy(alpha = 0.16f),
+                    ambientColor = Color.Black.copy(alpha = 0.65f),
+                    spotColor = Color.Black.copy(alpha = 0.65f),
                 )
                 .clip(artShape)
-                .background(MwColors.BrandBlush)
-                .spotlightCard(cornerRadius = 20.dp, accentColor = MwColors.BrandPinkDeep),
+                .background(MwColors.Card)
+                .spotlightCard(cornerRadius = 20.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (!item.thumbnailUrl.isNullOrBlank()) {
@@ -198,8 +198,8 @@ fun ShelfCard(
                         .padding(8.dp)
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(Color(0xB8252A45))
-                        .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                        .background(Color(0xC8000000))
+                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
                         .clickable {
                             downloadMotion?.triggerDownloadWithFly(trackForDownload, cardCenter)
                         },
@@ -285,18 +285,17 @@ fun TrackRow(
                     Modifier.liquidGlass(
                         shape = rowShape,
                         cornerRadius = 18.dp,
-                        tint = Color(0xE0FCE9EF),
-                        bottomTint = Color(0xD8F0EAF8),
-                        accentHighlight = MwColors.BrandPinkDeep,
+                        tint = Color(0xEE221A1F),
+                        bottomTint = Color(0xEE181417),
+                        accentHighlight = MwColors.Accent,
                         elevation = 8.dp,
-                        borderWidth = 1.15.dp,
-                        sheenAlpha = 0.72f,
+                        borderWidth = 1.dp,
+                        sheenAlpha = 0.14f,
                     )
                 } else {
                     Modifier
                         .clip(rowShape)
-                        .background(Color(0xAAFFFBF6))
-                        .border(1.dp, MwColors.BrandBorder.copy(alpha = 0.65f), rowShape)
+                        .background(Color(0x881C1C1E))
                 },
             )
             .spotlightCard(cornerRadius = 18.dp)
@@ -335,12 +334,12 @@ fun TrackRow(
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(Color(0xAA252A45)),
+                        .background(Color(0xAA000000)),
                     contentAlignment = Alignment.Center,
                 ) {
                     LiveMiniBars(
                         isPlaying = true,
-                        color = MwColors.BrandPink,
+                        color = MwColors.Accent,
                         modifier = Modifier.size(width = 18.dp, height = 16.dp),
                     )
                 }
@@ -403,10 +402,9 @@ fun rememberOledShimmerBrush(): Brush {
     )
     return Brush.linearGradient(
         colors = listOf(
-            Color(0xC8FCE9EF),
-            Color(0xE8FFFBF6),
-            Color(0xC8F0EAF8),
-            Color(0xC8FCE9EF),
+            Color(0xFF1C1C1E),
+            Color(0xFF2C2C30),
+            Color(0xFF1C1C1E),
         ),
         start = Offset(shift, 0f),
         end = Offset(shift + 300f, 180f),

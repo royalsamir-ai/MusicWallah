@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -44,7 +43,7 @@ import coil3.compose.AsyncImage
 import com.musicwallah.core.player.PlaybackUiState
 
 /**
- * Floating frosted cream Liquid Glass MiniPlayer capsule matched to the Music Wallah logo.
+ * Floating glossy OLED dark Liquid Glass MiniPlayer capsule.
  * Reports its center coordinate on tap so Now Playing morphs straight out of this pill.
  */
 @Composable
@@ -73,15 +72,15 @@ fun MiniPlayer(
             .liquidGlass(
                 shape = pillShape,
                 cornerRadius = 22.dp,
-                tint = Color(0xE0FFFBF6),
-                bottomTint = Color(0xDCFCE9EF),
-                accentHighlight = MwColors.BrandPink,
-                elevation = 16.dp,
-                borderWidth = 1.25.dp,
-                sheenAlpha = 0.72f,
-                ambientShadowAlpha = 0.14f,
+                tint = Color(0xDC1C1C1E),
+                bottomTint = Color(0xEE121214),
+                accentHighlight = MwColors.Accent,
+                elevation = 20.dp,
+                borderWidth = 1.dp,
+                sheenAlpha = 0.14f,
+                ambientShadowAlpha = 0.65f,
             )
-            .spotlightCard(cornerRadius = 22.dp, accentColor = MwColors.BrandPinkDeep)
+            .spotlightCard(cornerRadius = 22.dp)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -104,14 +103,9 @@ fun MiniPlayer(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .shadow(
-                            elevation = 8.dp,
-                            shape = RoundedCornerShape(14.dp),
-                            ambientColor = MwColors.BrandPink.copy(alpha = 0.30f),
-                            spotColor = MwColors.BrandLavenderDeep.copy(alpha = 0.25f),
-                        )
+                        .shadow(elevation = 8.dp, shape = RoundedCornerShape(14.dp), ambientColor = Color.Black, spotColor = Color.Black)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(MwColors.BrandBlush),
+                        .background(MwColors.CardElevated),
                 ) {
                     AsyncImage(
                         model = track.thumbnailUrl ?: track.bestArtwork,
@@ -127,7 +121,7 @@ fun MiniPlayer(
                             text = track.title,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MwColors.BrandInk,
+                            color = MwColors.InkPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
@@ -136,7 +130,7 @@ fun MiniPlayer(
                             Spacer(modifier = Modifier.width(6.dp))
                             LiveMiniBars(
                                 isPlaying = true,
-                                color = MwColors.BrandPinkDeep,
+                                color = MwColors.Accent,
                                 modifier = Modifier.size(width = 12.dp, height = 11.dp),
                             )
                         }
@@ -144,7 +138,7 @@ fun MiniPlayer(
                     Text(
                         text = track.artistDisplay,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MwColors.BrandInkSecondary,
+                        color = MwColors.InkSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -158,14 +152,14 @@ fun MiniPlayer(
                     if (state.isBuffering) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = MwColors.BrandPinkDeep,
+                            color = MwColors.Accent,
                             strokeWidth = 2.dp,
                         )
                     } else {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "Play or pause",
-                            tint = MwColors.BrandInk,
+                            tint = Color.White,
                             modifier = Modifier.size(28.dp),
                         )
                     }
@@ -179,34 +173,30 @@ fun MiniPlayer(
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next track",
-                        tint = MwColors.BrandInkSecondary,
+                        tint = MwColors.InkSecondary,
                         modifier = Modifier.size(24.dp),
                     )
                 }
             }
 
-            // Sleek brand pink→lavender liquid progress hairline
+            // Sleek single-accent liquid progress hairline
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp)
                     .padding(bottom = 5.dp)
-                    .height(3.dp)
+                    .height(2.5.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(MwColors.BrandInk.copy(alpha = 0.08f)),
+                    .background(Color.White.copy(alpha = 0.12f)),
             ) {
                 val frac = state.progress.coerceIn(0f, 1f)
                 if (frac > 0f) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(frac)
-                            .height(3.dp)
+                            .height(2.5.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(MwColors.BrandPinkDeep, MwColors.BrandLavender),
-                                ),
-                            ),
+                            .background(MwColors.Accent),
                     )
                 }
             }

@@ -307,17 +307,14 @@ fun LyricsAndAiScreen(
                                         .background(
                                             Brush.horizontalGradient(
                                                 listOf(
-                                                    Color(0xE0FFFBF6),
-                                                    Color(0xD8FCE9EF),
-                                                    Color(0xD8F0EAF8),
+                                                    Color(0xF0241A1F),
+                                                    Color(0xE81C1C1E),
                                                 ),
                                             ),
                                         )
                                         .border(
-                                            1.2.dp,
-                                            Brush.linearGradient(
-                                                listOf(Color.White.copy(alpha = 0.90f), MwColors.BrandPink.copy(alpha = 0.45f)),
-                                            ),
+                                            1.dp,
+                                            MwColors.Accent.copy(alpha = 0.45f),
                                             RoundedCornerShape(22.dp),
                                         )
                                         .padding(horizontal = 16.dp, vertical = 12.dp)

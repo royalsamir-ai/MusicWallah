@@ -261,8 +261,8 @@ fun MusicWallahRoot(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                MwColors.BrandCream.copy(alpha = 0.45f),
-                                MwColors.BrandCream.copy(alpha = 0.82f),
+                                Color(0x88000000),
+                                Color(0xDD000000),
                             ),
                         ),
                     ),

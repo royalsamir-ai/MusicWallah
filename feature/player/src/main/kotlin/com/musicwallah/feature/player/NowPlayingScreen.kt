@@ -730,7 +730,7 @@ fun NowPlayingScreen(
                         GlassActionChip(
                             label = "Lyrics",
                             onClick = onOpenLyrics,
-                            accent = MwColors.BrandLavenderDeep,
+                            accent = Color.White,
                             modifier = Modifier.weight(1f),
                         )
                         GlassActionChip(
@@ -739,21 +739,21 @@ fun NowPlayingScreen(
                             onClick = {
                                 downloadMotion?.triggerDownloadWithFly(track, androidx.compose.ui.geometry.Offset.Unspecified)
                             },
-                            accent = MwColors.BrandPinkDeep,
+                            accent = MwColors.Accent,
                             modifier = Modifier.weight(0.95f),
                         )
                         GlassActionChip(
                             label = "Comments",
                             icon = Icons.Rounded.ChatBubbleOutline,
                             onClick = viewModel::openComments,
-                            accent = MwColors.BrandInk,
+                            accent = MwColors.InkSecondary,
                             modifier = Modifier.weight(1.15f),
                         )
                         GlassActionChip(
                             label = "Studio",
                             icon = Icons.Rounded.Equalizer,
                             onClick = onOpenStudio,
-                            accent = MwColors.BrandLavenderDeep,
+                            accent = Color.White,
                             modifier = Modifier.weight(0.95f),
                         )
                         GlassActionChip(
@@ -768,7 +768,7 @@ fun NowPlayingScreen(
                                 }
                                 viewModel.setPlaybackSpeed(nextSpeed)
                             },
-                            accent = MwColors.BrandInkSecondary,
+                            accent = MwColors.InkSecondary,
                             modifier = Modifier.weight(0.75f),
                         )
                     }
@@ -779,8 +779,8 @@ fun NowPlayingScreen(
                 LiquidGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 24.dp,
-                    tint = Color(0xC8FFFBF6),
-                    borderAlpha = 0.34f,
+                    tint = Color(0xCC1C1C1E),
+                    borderAlpha = 0.22f,
                     content = controlDeck,
                 )
             } else {
@@ -864,10 +864,10 @@ private fun GlassActionChip(
         modifier = modifier
             .height(36.dp)
             .clip(shape)
-            .background(Color(0xB8FFFBF6))
+            .background(Color(0x992C2C2E))
             .border(
                 width = 1.dp,
-                color = MwColors.BrandBorder,
+                color = Color.White.copy(alpha = 0.14f),
                 shape = shape,
             )
             .clickable(onClick = onClick)

@@ -111,26 +111,24 @@ fun HomeScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Glowing dark circular mascot logo badge (zero white square box!)
             Box(
                 modifier = Modifier
-                    .size(46.dp)
-                    .liquidGlass(
-                        shape = RoundedCornerShape(16.dp),
-                        cornerRadius = 16.dp,
-                        tint = Color(0xECFEF5EC),
-                        bottomTint = Color(0xE0FCE9EF),
-                        elevation = 10.dp,
-                        borderWidth = 1.25.dp,
-                        sheenAlpha = 0.72f,
-                    ),
+                    .size(50.dp)
+                    .shadow(
+                        elevation = 16.dp,
+                        shape = CircleShape,
+                        ambientColor = MwColors.Accent.copy(alpha = 0.55f),
+                        spotColor = MwColors.Accent.copy(alpha = 0.65f),
+                    )
+                    .clip(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
                     painter = painterResource(com.musicwallah.core.ui.R.drawable.brand_mascot_logo),
                     contentDescription = "Music Wallah mascot",
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(13.dp)),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -412,13 +410,13 @@ private fun BentoTile(
             .liquidGlass(
                 shape = shape,
                 cornerRadius = 20.dp,
-                tint = Color(0xDEFFFBF6),
-                bottomTint = if (accentBadge) Color(0xD8FCE9EF) else Color(0xD8F0EAF8),
+                tint = MwColors.Card,
+                bottomTint = Color(0xFF161618),
                 elevation = 10.dp,
-                borderWidth = 1.2.dp,
-                sheenAlpha = 0.70f,
+                borderWidth = 1.dp,
+                sheenAlpha = 0.12f,
             )
-            .spotlightCard(cornerRadius = 20.dp, accentColor = MwColors.BrandPinkDeep)
+            .spotlightCard(cornerRadius = 20.dp)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -434,13 +432,13 @@ private fun BentoTile(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(if (accentBadge) MwColors.BrandBlush else MwColors.BrandLavenderSoft),
+                    .background(if (accentBadge) MwColors.AccentSoft else Color(0xFF2C2C2E)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = if (accentBadge) MwColors.BrandPinkDeep else MwColors.BrandLavenderDeep,
+                    tint = if (accentBadge) MwColors.Accent else Color.White,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -489,12 +487,12 @@ private fun EditorialHeroCard(
             .shadow(
                 elevation = 20.dp,
                 shape = cardShape,
-                ambientColor = MwColors.BrandInk.copy(alpha = 0.18f),
-                spotColor = MwColors.BrandPinkDeep.copy(alpha = 0.28f),
+                ambientColor = Color.Black,
+                spotColor = MwColors.Accent.copy(alpha = 0.25f),
             )
             .clip(cardShape)
-            .background(MwColors.BrandInk)
-            .spotlightCard(cornerRadius = 24.dp, accentColor = MwColors.BrandPink)
+            .background(MwColors.Card)
+            .spotlightCard(cornerRadius = 24.dp)
             .clickable(
                 interactionSource = interaction,
                 indication = null,
@@ -519,9 +517,9 @@ private fun EditorialHeroCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0x28252A45),
-                            Color(0x52252A45),
-                            Color(0xDC252A45),
+                            Color(0x28000000),
+                            Color(0x5A000000),
+                            Color(0xE8000000),
                         ),
                     ),
                 ),
@@ -540,7 +538,7 @@ private fun EditorialHeroCard(
                 .align(Alignment.TopStart)
                 .padding(16.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(Color(0x99252A45))
+                .background(Color(0x99000000))
                 .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(999.dp))
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -592,12 +590,12 @@ private fun EditorialHeroCard(
                 LiquidGlassPillButton(
                     onClick = { downloadMotion?.triggerDownloadWithFly(trackForDownload, cardCenter) },
                     size = 44.dp,
-                    tint = Color(0xD8FFFBF6),
+                    tint = Color(0xCC1C1C1E),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Download,
                         contentDescription = "Download featured track",
-                        tint = MwColors.BrandInk,
+                        tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -644,11 +642,7 @@ private fun MoodGridSection(
                     pair.forEachIndexed { idx, item ->
                         val interaction = remember { MutableInteractionSource() }
                         val shape = RoundedCornerShape(20.dp)
-                        val (tintTop, tintBottom, accent) = when ((idx + item.title.length) % 3) {
-                            0 -> Triple(Color(0xE2FCE9EF), Color(0xDCF7D8E5), MwColors.BrandPinkDeep)
-                            1 -> Triple(Color(0xE2F0EAF8), Color(0xDCE5DBF5), MwColors.BrandLavenderDeep)
-                            else -> Triple(Color(0xE2FFF5D6), Color(0xDCFBE8B5), MwColors.BrandHoney)
-                        }
+                        val accentBar = idx % 2 == 0
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -657,14 +651,13 @@ private fun MoodGridSection(
                                 .liquidGlass(
                                     shape = shape,
                                     cornerRadius = 20.dp,
-                                    tint = tintTop,
-                                    bottomTint = tintBottom,
-                                    accentHighlight = accent,
+                                    tint = MwColors.Card,
+                                    bottomTint = Color(0xFF161618),
                                     elevation = 8.dp,
-                                    borderWidth = 1.2.dp,
-                                    sheenAlpha = 0.72f,
+                                    borderWidth = 1.dp,
+                                    sheenAlpha = 0.10f,
                                 )
-                                .spotlightCard(cornerRadius = 20.dp, accentColor = accent)
+                                .spotlightCard(cornerRadius = 20.dp)
                                 .clickable(
                                     interactionSource = interaction,
                                     indication = null,
@@ -679,7 +672,7 @@ private fun MoodGridSection(
                             Icon(
                                 imageVector = Icons.Rounded.MusicNote,
                                 contentDescription = null,
-                                tint = accent.copy(alpha = 0.16f),
+                                tint = (if (accentBar) MwColors.Accent else Color.White).copy(alpha = 0.14f),
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .size(36.dp),

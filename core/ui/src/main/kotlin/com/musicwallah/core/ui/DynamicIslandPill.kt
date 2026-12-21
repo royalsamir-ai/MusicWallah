@@ -69,11 +69,11 @@ private enum class IslandMode {
 }
 
 /**
- * Glossy Berry-Navy Dynamic Island "Smart Floating Pill" matched to the exact
- * outline ink (#252A45) and bow pink (#ED9BB0 / #D86B8B) of the Music Wallah logo.
+ * Glossy black Dynamic Island "Smart Floating Pill".
  *
  * - Completely hidden when idle for zero clutter.
- * - Shows live pink audio waveforms when playing or a glowing sine wave when downloading.
+ * - Morphs and spring-expands smoothly when audio plays or downloads run.
+ * - Displays live audio waveforms (media) or a glowing sine progress wave (download).
  * - Flashes emerald green "Done ✓" glow when a download completes before collapsing away.
  */
 @Composable
@@ -100,18 +100,18 @@ fun DynamicIslandPill(
     val isVisible = mode != IslandMode.IDLE
     val borderGlow by animateColorAsState(
         targetValue = when (mode) {
-            IslandMode.COMPLETED -> Color(0xCC22C55E)
-            IslandMode.DOWNLOADING -> MwColors.BrandPink.copy(alpha = 0.85f)
-            else -> MwColors.BrandLavender.copy(alpha = 0.42f)
+            IslandMode.COMPLETED -> Color(0xCC30D158)
+            IslandMode.DOWNLOADING -> MwColors.Accent.copy(alpha = 0.72f)
+            else -> Color.White.copy(alpha = 0.22f)
         },
         animationSpec = tween(320),
         label = "islandBorderGlow",
     )
     val shadowGlow by animateColorAsState(
         targetValue = when (mode) {
-            IslandMode.COMPLETED -> Color(0x8822C55E)
-            IslandMode.DOWNLOADING -> MwColors.BrandPinkDeep.copy(alpha = 0.45f)
-            else -> MwColors.BrandInk.copy(alpha = 0.36f)
+            IslandMode.COMPLETED -> Color(0xAA30D158)
+            IslandMode.DOWNLOADING -> MwColors.Accent.copy(alpha = 0.55f)
+            else -> Color.Black.copy(alpha = 0.75f)
         },
         animationSpec = tween(320),
         label = "islandShadowGlow",
@@ -140,7 +140,7 @@ fun DynamicIslandPill(
             modifier = Modifier
                 .pressScale(interaction, pressedScale = 0.94f)
                 .shadow(
-                    elevation = 18.dp,
+                    elevation = 20.dp,
                     shape = pillShape,
                     ambientColor = shadowGlow,
                     spotColor = shadowGlow,
@@ -148,7 +148,7 @@ fun DynamicIslandPill(
                 .clip(pillShape)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(Color(0xFF2D3354), MwColors.IslandSurface),
+                        colors = listOf(Color(0xFF141417), Color(0xFF020203)),
                     ),
                 )
                 .border(width = 1.25.dp, color = borderGlow, shape = pillShape)
@@ -184,14 +184,14 @@ fun DynamicIslandPill(
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = "Done",
-                                tint = Color(0xFF4ADE80),
+                                tint = MwColors.Success,
                                 modifier = Modifier.size(18.dp),
                             )
                             Text(
                                 text = "Done ✓",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF4ADE80),
+                                color = MwColors.Success,
                                 maxLines = 1,
                             )
                             if (!completedTitle.isNullOrBlank()) {
@@ -199,7 +199,7 @@ fun DynamicIslandPill(
                                     text = completedTitle,
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFFEAEAF5),
+                                    color = Color.White.copy(alpha = 0.84f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.widthIn(max = 120.dp),
@@ -217,7 +217,7 @@ fun DynamicIslandPill(
                                 Canvas(modifier = Modifier.size(20.dp)) {
                                     val stroke = 2.2.dp.toPx()
                                     drawArc(
-                                        color = Color.White.copy(alpha = 0.18f),
+                                        color = Color.White.copy(alpha = 0.16f),
                                         startAngle = 0f,
                                         sweepAngle = 360f,
                                         useCenter = false,
@@ -226,7 +226,7 @@ fun DynamicIslandPill(
                                         style = Stroke(width = stroke),
                                     )
                                     drawArc(
-                                        color = MwColors.BrandPink,
+                                        color = MwColors.Accent,
                                         startAngle = -90f,
                                         sweepAngle = 360f * downloadProgress.coerceIn(0.05f, 1f),
                                         useCenter = false,
@@ -260,7 +260,7 @@ fun DynamicIslandPill(
                                 text = "${(downloadProgress * 100f).toInt()}%",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = MwColors.BrandPink,
+                                color = MwColors.Accent,
                             )
                         }
                     }
@@ -278,7 +278,7 @@ fun DynamicIslandPill(
                                     modifier = Modifier
                                         .size(22.dp)
                                         .clip(CircleShape)
-                                        .border(1.dp, MwColors.BrandPink.copy(alpha = 0.55f), CircleShape),
+                                        .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
                                 )
                             }
                             Text(
@@ -292,7 +292,7 @@ fun DynamicIslandPill(
                             )
                             LiveMiniBars(
                                 isPlaying = isPlaying,
-                                color = MwColors.BrandPink,
+                                color = MwColors.Accent,
                                 modifier = Modifier.size(width = 16.dp, height = 13.dp),
                             )
                         }
@@ -331,7 +331,7 @@ private fun GlowingProgressWave(
         drawPath(
             path = path,
             brush = Brush.horizontalGradient(
-                listOf(MwColors.BrandPink, MwColors.BrandButter, Color.White.copy(alpha = 0.25f)),
+                listOf(MwColors.Accent, Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.2f)),
             ),
             style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
         )
