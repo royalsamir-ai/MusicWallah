@@ -1,6 +1,8 @@
 package com.musicwallah
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -46,6 +48,7 @@ import com.musicwallah.core.ui.GlassNavItem
 import com.musicwallah.core.ui.LiquidGlassFloatingNavBar
 import com.musicwallah.core.ui.LocalGlassBottomPadding
 import com.musicwallah.core.ui.MiniPlayer
+import com.musicwallah.core.ui.MwAtmosphereCanvas
 import com.musicwallah.core.ui.MwColors
 import com.musicwallah.core.widgets.TurntableWidgetProvider
 import com.musicwallah.feature.home.HomeScreen
@@ -87,7 +90,6 @@ fun MusicWallahRoot(
         RootTab.entries.map { GlassNavItem(id = it.route, label = it.label, icon = it.icon) }
     }
 
-    // Keep Home Turntable widget & Ghost DJ TTS automatically synced on every track change
     LaunchedEffect(playbackState.currentTrack?.id, playbackState.isPlaying) {
         val track = playbackState.currentTrack ?: return@LaunchedEffect
         TurntableWidgetProvider.updateNowPlaying(
@@ -102,14 +104,13 @@ fun MusicWallahRoot(
         ghostDjController.onTrackTransition(track)
     }
 
-    val bottomClearance = if (playbackState.hasActiveTrack) 186.dp else 112.dp
+    val bottomClearance = if (playbackState.hasActiveTrack) 196.dp else 118.dp
 
     CompositionLocalProvider(LocalGlassBottomPadding provides bottomClearance) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MwColors.Obsidian),
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Living ambient pastel glow canvas refracting through every Liquid Glass surface
+            MwAtmosphereCanvas()
+
             // Full edge-to-edge scrolling screens pass gracefully beneath the floating glass dock
             NavHost(
                 navController = navController,
@@ -140,18 +141,18 @@ fun MusicWallahRoot(
                 composable(ROUTE_WRAPPED) { WrappedScreen() }
             }
 
-            // Soft feathered mist scrim so content dissolves organically under the Liquid Glass dock
+            // Soft feathered mist scrim so content dissolves optically beneath the Liquid Glass dock
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(164.dp)
+                    .height(172.dp)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                MwColors.BrandCream.copy(alpha = 0.42f),
-                                MwColors.BrandCream.copy(alpha = 0.80f),
+                                MwColors.BrandCream.copy(alpha = 0.36f),
+                                MwColors.BrandCream.copy(alpha = 0.72f),
                             ),
                         ),
                     ),
@@ -168,8 +169,14 @@ fun MusicWallahRoot(
             ) {
                 AnimatedVisibility(
                     visible = playbackState.hasActiveTrack,
-                    enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
-                    exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 2 }),
+                    enter = fadeIn(tween(240)) + slideInVertically(
+                        initialOffsetY = { it / 2 },
+                        animationSpec = tween(320, easing = FastOutSlowInEasing),
+                    ),
+                    exit = fadeOut(tween(180)) + slideOutVertically(
+                        targetOffsetY = { it / 2 },
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    ),
                 ) {
                     MiniPlayer(
                         state = playbackState,
@@ -195,8 +202,14 @@ fun MusicWallahRoot(
             // Full-screen Apple Music Liquid Glass Now Playing Sheet
             AnimatedVisibility(
                 visible = showNowPlaying,
-                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+                enter = slideInVertically(
+                    initialOffsetY = { it },
+                    animationSpec = tween(380, easing = FastOutSlowInEasing),
+                ) + fadeIn(tween(240)),
+                exit = slideOutVertically(
+                    targetOffsetY = { it },
+                    animationSpec = tween(300, easing = FastOutSlowInEasing),
+                ) + fadeOut(tween(200)),
             ) {
                 NowPlayingScreen(
                     onCollapse = { showNowPlaying = false },

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -68,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -86,8 +88,11 @@ import com.musicwallah.core.model.EQ_BAND_LABELS
 import com.musicwallah.core.model.MashupDeckState
 import com.musicwallah.core.model.RemixPreset
 import com.musicwallah.core.model.VocalMode
+import com.musicwallah.core.ui.LiquidGlassCard
+import com.musicwallah.core.ui.LiquidGlassSegmentedCapsule
 import com.musicwallah.core.ui.MwColors
 import com.musicwallah.core.ui.TrackRow
+import com.musicwallah.core.ui.liquidGlass
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -120,52 +125,43 @@ fun StudioScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MwColors.Obsidian),
+            .background(Color.Transparent),
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("DJ Audio Studio", style = MaterialTheme.typography.headlineMedium, color = MwColors.TextPrimary, modifier = Modifier.weight(1f))
+                Text("DJ Audio Studio", style = MaterialTheme.typography.headlineMedium, color = MwColors.BrandInk, modifier = Modifier.weight(1f))
                 if (fx.estimatedBpm > 0f) {
-                    Surface(color = MwColors.BrandButterSoft, shape = RoundedCornerShape(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .liquidGlass(shape = RoundedCornerShape(999.dp), cornerRadius = 999.dp, tint = Color(0xDCFFF5D6), bottomTint = Color(0xCCFCE9EF), elevation = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
                         Text(
                             text = "${fx.estimatedBpm.roundToInt()} BPM",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MwColors.AccentGold,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            color = MwColors.BrandLavenderDeep,
+                            fontWeight = FontWeight.ExtraBold,
                         )
                     }
                 }
             }
             Text(
-                "10-Band EQ • AutoEq • 8D • Live Mashup • SponsorBlock",
+                "10-BAND EQ • AUTOEQ • 8D • LIVE MASHUP • SPONSORBLOCK",
                 style = MaterialTheme.typography.labelMedium,
-                color = MwColors.AccentGold,
+                color = MwColors.BrandLavenderDeep,
             )
         }
 
-        // Studio Sub-Tabs
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(StudioTab.entries) { tab ->
-                val selected = ui.selectedTab == tab
-                FilterChip(
-                    selected = selected,
-                    onClick = { viewModel.selectTab(tab) },
-                    label = { Text(tab.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MwColors.AccentCrimson,
-                        selectedLabelColor = Color.White,
-                        containerColor = MwColors.SurfaceElevated,
-                        labelColor = MwColors.TextSecondary,
-                    ),
-                    border = null,
-                    shape = RoundedCornerShape(20.dp),
-                )
-            }
-        }
+        // Studio Sub-Tabs — Spring-Sliding Liquid Glass Capsule
+        LiquidGlassSegmentedCapsule(
+            labels = StudioTab.entries.map { it.label },
+            selectedIndex = StudioTab.entries.indexOf(ui.selectedTab).coerceAtLeast(0),
+            onSelect = { idx -> viewModel.selectTab(StudioTab.entries[idx]) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            height = 44.dp,
+        )
 
         when (ui.selectedTab) {
             StudioTab.FX_EQ -> SoundFxAndEqTab(
@@ -919,16 +915,20 @@ private fun StudioCard(
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    Surface(
-        color = MwColors.Surface,
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, MwColors.BrandBorder),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LiquidGlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Icon(icon, null, tint = MwColors.AccentGold, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium, color = MwColors.TextPrimary, modifier = Modifier.weight(1f))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(MwColors.BrandBlush, MwColors.BrandLavenderSoft))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, null, tint = MwColors.BrandLavenderDeep, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MwColors.BrandInk, modifier = Modifier.weight(1f))
                 trailing?.invoke()
             }
             content()
@@ -964,30 +964,73 @@ private fun LabeledSlider(
 
 @Composable
 private fun EqCurveCanvas(gains: List<Float>, enabled: Boolean) {
-    val lineColor = if (enabled) MwColors.AccentCrimson else MwColors.TextMuted
+    val primary = if (enabled) MwColors.BrandPinkDeep else MwColors.BrandInkMuted
+    val secondary = if (enabled) MwColors.BrandLavenderDeep else MwColors.BrandInkMuted
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(64.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(MwColors.BrandLavenderSoft),
+            .height(82.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xD8FFFBF6), Color(0xC8F0EAF8)),
+                ),
+            ),
     ) {
         val midY = size.height / 2f
-        drawLine(MwColors.BrandBorder, Offset(0f, midY), Offset(size.width, midY), strokeWidth = 1.5f)
+        val padX = 12.dp.toPx()
+        // Subtle mastering dB reference gridlines
+        listOf(0.20f, 0.50f, 0.80f).forEach { frac ->
+            val gy = size.height * frac
+            drawLine(
+                color = MwColors.BrandInk.copy(alpha = if (frac == 0.50f) 0.16f else 0.07f),
+                start = Offset(0f, gy),
+                end = Offset(size.width, gy),
+                strokeWidth = if (frac == 0.50f) 1.5f else 1f,
+            )
+        }
         if (gains.isEmpty()) return@Canvas
         val path = Path()
-        val stepX = size.width / (gains.size - 1).coerceAtLeast(1)
-        gains.forEachIndexed { idx, db ->
-            val x = idx * stepX
-            val y = midY - (db / 12f) * (size.height * 0.42f)
-            if (idx == 0) path.moveTo(x, y)
-            else {
-                val prevX = (idx - 1) * stepX
-                val prevY = midY - (gains[idx - 1] / 12f) * (size.height * 0.42f)
-                val cx = (prevX + x) * 0.5f
-                path.cubicTo(cx, prevY, cx, y, x, y)
+        val fillPath = Path()
+        val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+        val stepX = usableW / (gains.size - 1).coerceAtLeast(1)
+        val points = gains.mapIndexed { idx, db ->
+            val x = padX + idx * stepX
+            val y = midY - (db / 12f) * (size.height * 0.36f)
+            Offset(x, y)
+        }
+        points.forEachIndexed { idx, pt ->
+            if (idx == 0) {
+                path.moveTo(pt.x, pt.y)
+                fillPath.moveTo(pt.x, size.height)
+                fillPath.lineTo(pt.x, pt.y)
+            } else {
+                val prev = points[idx - 1]
+                val cx = (prev.x + pt.x) * 0.5f
+                path.cubicTo(cx, prev.y, cx, pt.y, pt.x, pt.y)
+                fillPath.cubicTo(cx, prev.y, cx, pt.y, pt.x, pt.y)
             }
         }
-        drawPath(path, color = lineColor, style = Stroke(width = 4f, cap = StrokeCap.Round))
+        fillPath.lineTo(points.last().x, size.height)
+        fillPath.close()
+
+        // Luminous gradient fill under response curve
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                listOf(primary.copy(alpha = 0.28f), secondary.copy(alpha = 0.08f), Color.Transparent),
+            ),
+        )
+        // Smooth spline mastering curve
+        drawPath(
+            path = path,
+            brush = Brush.horizontalGradient(listOf(primary, secondary)),
+            style = Stroke(width = 5f, cap = StrokeCap.Round),
+        )
+        // Glowing band node dots
+        points.forEach { pt ->
+            drawCircle(color = Color.White, radius = 6.5f, center = pt)
+            drawCircle(color = primary, radius = 4f, center = pt)
+        }
     }
 }

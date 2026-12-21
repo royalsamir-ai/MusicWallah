@@ -2,12 +2,18 @@ package com.musicwallah.core.ui
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,29 +28,32 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.musicwallah.core.common.Formatters
 import com.musicwallah.core.model.HomeSection
@@ -60,18 +69,29 @@ fun SectionHeader(
 ) {
     Column(modifier = modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
         if (!strapline.isNullOrBlank()) {
-            Text(
-                text = strapline.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                color = MwColors.AccentGold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MwColors.BrandLavenderSoft.copy(alpha = 0.85f))
+                    .border(0.8.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = strapline.uppercase(),
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.7.sp,
+                    color = MwColors.BrandLavenderDeep,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
         }
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            color = MwColors.TextPrimary,
+            color = MwColors.BrandInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -87,8 +107,8 @@ fun HomeSectionCarousel(
     Column(modifier = modifier.fillMaxWidth()) {
         SectionHeader(title = section.title, strapline = section.strapline)
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(section.items, key = { "${section.id}_${it.id}" }) { item ->
                 ShelfCard(item = item, onClick = { onItemClick(item) })
@@ -104,19 +124,37 @@ fun ShelfCard(
     modifier: Modifier = Modifier,
 ) {
     val isVideo = item.kind == MediaKind.VIDEO || item.kind == MediaKind.LIVE_STATION
-    val cardWidth = if (isVideo) 216.dp else 148.dp
+    val cardWidth = if (isVideo) 228.dp else 154.dp
     val ratio = if (isVideo) 16f / 9f else 1f
+    val artShape = RoundedCornerShape(20.dp)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "shelfCardScale",
+    )
+
     Column(
         modifier = modifier
             .width(cardWidth)
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(ratio)
-                .clip(RoundedCornerShape(14.dp))
+                .shadow(
+                    elevation = 14.dp,
+                    shape = artShape,
+                    ambientColor = MwColors.BrandInk.copy(alpha = 0.14f),
+                    spotColor = MwColors.BrandLavenderDeep.copy(alpha = 0.18f),
+                )
+                .clip(artShape)
                 .background(MwColors.SurfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
@@ -131,24 +169,50 @@ fun ShelfCard(
                 Icon(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
-                    tint = MwColors.TextMuted,
-                    modifier = Modifier.size(36.dp),
+                    tint = MwColors.BrandLavenderDeep,
+                    modifier = Modifier.size(38.dp),
                 )
             }
+            // Crystalline glass edge rim around every album card
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .border(
+                        width = 1.25.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.72f),
+                                Color.Transparent,
+                                MwColors.BrandPink.copy(alpha = 0.30f),
+                            ),
+                        ),
+                        shape = artShape,
+                    ),
+            )
             if (item.isLive || item.kind == MediaKind.LIVE_STATION) {
-                Surface(
-                    color = MwColors.LiveBadge,
-                    shape = RoundedCornerShape(6.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(8.dp),
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(MwColors.LiveBadge.copy(alpha = 0.92f))
+                        .border(1.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                    )
+                    Spacer(Modifier.width(4.dp))
                     Text(
                         text = "LIVE",
-                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 9.5.sp,
                         color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.6.sp,
                     )
                 }
             }
@@ -157,8 +221,8 @@ fun ShelfCard(
         Text(
             text = item.title,
             style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Medium,
-            color = MwColors.TextPrimary,
+            fontWeight = FontWeight.Bold,
+            color = MwColors.BrandInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -166,7 +230,7 @@ fun ShelfCard(
             Text(
                 text = item.subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MwColors.TextSecondary,
+                color = MwColors.BrandInkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -182,17 +246,53 @@ fun TrackRow(
     trailing: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "trackRowScale",
+    )
+    val rowShape = RoundedCornerShape(18.dp)
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .then(
+                if (isActive) {
+                    Modifier.liquidGlass(
+                        shape = rowShape,
+                        cornerRadius = 18.dp,
+                        tint = Color(0xDCFCE9EF),
+                        bottomTint = Color(0xD4F0EAF8),
+                        accentHighlight = MwColors.BrandPinkDeep,
+                        elevation = 8.dp,
+                        borderWidth = 1.1.dp,
+                        sheenAlpha = 0.72f,
+                    )
+                } else {
+                    Modifier.clip(rowShape)
+                },
+            )
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(54.dp)
+                .shadow(
+                    elevation = 7.dp,
+                    shape = RoundedCornerShape(14.dp),
+                    ambientColor = MwColors.BrandInk.copy(alpha = 0.12f),
+                    spotColor = MwColors.BrandLavenderDeep.copy(alpha = 0.14f),
+                )
+                .clip(RoundedCornerShape(14.dp))
                 .background(MwColors.SurfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
@@ -204,16 +304,20 @@ fun TrackRow(
                     modifier = Modifier.matchParentSize(),
                 )
             } else {
-                Icon(Icons.Rounded.MusicNote, null, tint = MwColors.TextMuted)
+                Icon(Icons.Rounded.MusicNote, null, tint = MwColors.BrandLavenderDeep)
             }
             if (isActive) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .background(Color(0x99FCE9EF)),
+                        .background(Color(0xA8252A45)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.GraphicEq, null, tint = MwColors.BrandPinkDeep)
+                    LiveMiniBars(
+                        isPlaying = true,
+                        color = Color.White,
+                        modifier = Modifier.size(width = 18.dp, height = 16.dp),
+                    )
                 }
             }
         }
@@ -222,8 +326,8 @@ fun TrackRow(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                color = if (isActive) MwColors.AccentCrimson else MwColors.TextPrimary,
+                fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
+                color = if (isActive) MwColors.BrandPinkDeep else MwColors.BrandInk,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -236,7 +340,7 @@ fun TrackRow(
                     }
                 },
                 style = MaterialTheme.typography.bodyMedium,
-                color = MwColors.TextSecondary,
+                color = MwColors.BrandInkSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -250,40 +354,53 @@ fun ShimmerFeedPlaceholder(modifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "shimmer")
     val shift by transition.animateFloat(
         initialValue = -300f,
-        targetValue = 900f,
+        targetValue = 980f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            animation = tween(durationMillis = 1250, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "shimmerShift",
     )
     val brush = Brush.linearGradient(
-        colors = listOf(MwColors.BrandBlush, MwColors.BrandLavenderSoft, MwColors.BrandBlush),
+        colors = listOf(
+            Color(0xB8FCE9EF),
+            Color(0xD8FFFBF6),
+            Color(0xB8F0EAF8),
+            Color(0xB8FCE9EF),
+        ),
         start = Offset(shift, 0f),
-        end = Offset(shift + 280f, 180f),
+        end = Offset(shift + 320f, 180f),
     )
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp),
     ) {
-        repeat(3) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Hero card placeholder
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(196.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(brush),
+        )
+        repeat(2) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
                     modifier = Modifier
-                        .width(160.dp)
+                        .width(168.dp)
                         .height(22.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(999.dp))
                         .background(brush),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     repeat(3) {
                         Box(
                             modifier = Modifier
-                                .size(136.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(146.dp)
+                                .clip(RoundedCornerShape(20.dp))
                                 .background(brush),
                         )
                     }
@@ -299,26 +416,33 @@ fun ErrorRetryCard(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    LiquidGlassCard(
+        cornerRadius = 26.dp,
         modifier = modifier
             .fillMaxWidth()
             .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MwColors.TextSecondary,
-        )
-        Button(
-            onClick = onRetry,
-            colors = ButtonDefaults.buttonColors(containerColor = MwColors.AccentCrimson),
-            shape = RoundedCornerShape(24.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Retry")
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MwColors.BrandInkSecondary,
+            )
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(containerColor = MwColors.AccentCrimson),
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Retry")
+            }
         }
     }
 }

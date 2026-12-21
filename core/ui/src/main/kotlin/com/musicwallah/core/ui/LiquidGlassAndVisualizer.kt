@@ -60,7 +60,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -73,7 +75,7 @@ import kotlin.math.sin
  * Shared floating-chrome bottom clearance so scrollable feeds always rest cleanly
  * above the detached Apple Music Liquid Glass MiniPlayer and Tab Bar.
  */
-val LocalGlassBottomPadding = compositionLocalOf { 172.dp }
+val LocalGlassBottomPadding = compositionLocalOf { 186.dp }
 
 /**
  * Navigation item descriptor for [LiquidGlassFloatingNavBar].
@@ -85,6 +87,67 @@ data class GlassNavItem(
 )
 
 /**
+ * Living ambient light-orb background placed beneath the entire app shell so every
+ * translucent Liquid Glass card, chip, MiniPlayer, and Tab Bar refracts warm pastel depth.
+ */
+@Composable
+fun MwAtmosphereCanvas(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label = "mwAtmosphere")
+    val driftX by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(18_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "atmX",
+    )
+    val driftY by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(24_000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "atmY",
+    )
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MwColors.BrandCream),
+    ) {
+        val w = size.width
+        val h = size.height
+        // Soft top blush bloom behind editorial headers
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(MwColors.BrandPink.copy(alpha = 0.34f), Color.Transparent),
+                center = Offset(w * (0.14f + 0.18f * driftX), h * (0.06f + 0.08f * driftY)),
+                radius = w * 0.92f,
+            ),
+        )
+        // Right mid-screen lavender aura refracting behind glass cards
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(MwColors.BrandLavender.copy(alpha = 0.28f), Color.Transparent),
+                center = Offset(w * (0.90f - 0.18f * driftX), h * (0.38f + 0.14f * driftX)),
+                radius = w * 0.96f,
+            ),
+        )
+        // Warm honey-butter corner glow behind bottom floating dock
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(MwColors.BrandButter.copy(alpha = 0.34f), Color.Transparent),
+                center = Offset(w * (0.28f + 0.28f * driftY), h * (0.86f - 0.10f * driftX)),
+                radius = w * 0.88f,
+            ),
+        )
+        // Delicate bottom-right rose shimmer
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(MwColors.BrandBlush.copy(alpha = 0.65f), Color.Transparent),
+                center = Offset(w * 0.84f, h * 0.92f),
+                radius = w * 0.72f,
+            ),
+        )
+    }
+}
+
+/**
  * Apple Music iOS 26-inspired optical Liquid Glass surface modifier.
  *
  * Layers:
@@ -92,18 +155,18 @@ data class GlassNavItem(
  * 2. Frosted translucent crystal body gradient
  * 3. Top inner lens caustic sheen (curved glass refraction highlight)
  * 4. Diagonal Fresnel specular rim with subtle rose/lavender chromatic dispersion
- * 5. Crisp hairline inner reflection line
+ * 5. Crisp hairline inner reflection depth halo
  */
 fun Modifier.liquidGlass(
     shape: Shape,
     cornerRadius: Dp = 24.dp,
-    tint: Color = Color(0xC8FFFBF6),
-    bottomTint: Color = Color(0xB8FCE9EF),
+    tint: Color = Color(0xBCFFFBF6),
+    bottomTint: Color = Color(0xAEFCE9EF),
     accentHighlight: Color = MwColors.BrandLavender,
     elevation: Dp = 14.dp,
     borderWidth: Dp = 1.25.dp,
-    sheenAlpha: Float = 0.62f,
-    ambientShadowAlpha: Float = 0.14f,
+    sheenAlpha: Float = 0.68f,
+    ambientShadowAlpha: Float = 0.13f,
 ): Modifier = this
     .shadow(
         elevation = elevation,
@@ -119,7 +182,7 @@ fun Modifier.liquidGlass(
 
         val bodyBrush = Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = (tint.alpha * 0.98f).coerceIn(0f, 0.96f)),
+                Color.White.copy(alpha = (tint.alpha * 1.04f).coerceIn(0f, 0.95f)),
                 tint,
                 bottomTint,
             ),
@@ -128,19 +191,19 @@ fun Modifier.liquidGlass(
         val topCausticBrush = Brush.verticalGradient(
             colors = listOf(
                 Color.White.copy(alpha = sheenAlpha),
-                Color.White.copy(alpha = sheenAlpha * 0.18f),
+                Color.White.copy(alpha = sheenAlpha * 0.20f),
                 Color.Transparent,
             ),
             startY = 0f,
-            endY = size.height * 0.48f,
+            endY = size.height * 0.46f,
         )
 
         val rimBrush = Brush.linearGradient(
             colors = listOf(
                 Color.White.copy(alpha = 0.96f),
                 MwColors.BrandPink.copy(alpha = 0.42f),
-                accentHighlight.copy(alpha = 0.48f),
-                Color.White.copy(alpha = 0.85f),
+                accentHighlight.copy(alpha = 0.50f),
+                Color.White.copy(alpha = 0.88f),
             ),
             start = Offset.Zero,
             end = Offset(size.width, size.height),
@@ -148,29 +211,26 @@ fun Modifier.liquidGlass(
 
         val innerHaloBrush = Brush.verticalGradient(
             colors = listOf(
-                Color.White.copy(alpha = 0.55f),
+                Color.White.copy(alpha = 0.60f),
                 Color.Transparent,
                 MwColors.BrandInk.copy(alpha = 0.06f),
             ),
         )
 
         onDrawBehind {
-            // Layer 1: Translucent frosted glass body
             drawRoundRect(
                 brush = bodyBrush,
                 cornerRadius = CornerRadius(radiusPx, radiusPx),
             )
-            // Layer 2: Upper curved lens sheen
             drawRoundRect(
                 brush = topCausticBrush,
                 topLeft = Offset(inset, inset),
                 size = Size(
                     width = (size.width - strokePx).coerceAtLeast(0f),
-                    height = (size.height * 0.50f).coerceAtLeast(0f),
+                    height = (size.height * 0.48f).coerceAtLeast(0f),
                 ),
                 cornerRadius = CornerRadius(radiusPx, radiusPx),
             )
-            // Layer 3: Subtle inner refraction depth halo
             drawRoundRect(
                 brush = innerHaloBrush,
                 topLeft = Offset(strokePx * 1.4f, strokePx * 1.4f),
@@ -181,7 +241,6 @@ fun Modifier.liquidGlass(
                 cornerRadius = CornerRadius((radiusPx - strokePx).coerceAtLeast(0f), (radiusPx - strokePx).coerceAtLeast(0f)),
                 style = Stroke(width = strokePx * 0.9f),
             )
-            // Layer 4: Diagonal Fresnel specular rim
             drawRoundRect(
                 brush = rimBrush,
                 topLeft = Offset(inset, inset),
@@ -196,13 +255,13 @@ fun Modifier.liquidGlass(
     }
 
 /**
- * Liquid Glass translucent container used across Now Playing, overlays, and Studio panels.
+ * Liquid Glass translucent container used across Now Playing, Studio, Vault, Settings, Social, and Wrapped.
  */
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 26.dp,
-    tint: Color = Color(0xC2FFFBF6),
+    cornerRadius: Dp = 24.dp,
+    tint: Color = Color(0xBCFFFBF6),
     borderAlpha: Float = 0.24f,
     content: @Composable () -> Unit,
 ) {
@@ -212,10 +271,10 @@ fun LiquidGlassCard(
             shape = shape,
             cornerRadius = cornerRadius,
             tint = tint,
-            bottomTint = MwColors.BrandLavenderSoft.copy(alpha = (tint.alpha * 0.92f).coerceIn(0.4f, 0.92f)),
-            elevation = 16.dp,
-            borderWidth = 1.35.dp,
-            sheenAlpha = (0.48f + borderAlpha * 0.6f).coerceIn(0.4f, 0.78f),
+            bottomTint = MwColors.BrandLavenderSoft.copy(alpha = (tint.alpha * 0.88f).coerceIn(0.42f, 0.90f)),
+            elevation = 14.dp,
+            borderWidth = 1.3.dp,
+            sheenAlpha = (0.50f + borderAlpha * 0.58f).coerceIn(0.42f, 0.80f),
         ),
     ) {
         content()
@@ -223,7 +282,107 @@ fun LiquidGlassCard(
 }
 
 /**
- * Circular / pill frosted Liquid Glass button with spring-loaded tactile press bounce.
+ * Flagship frosted glass pill chip replacing flat default Material FilterChips.
+ * Includes spring press bounce, subtle haptics, and glowing gradient active state.
+ */
+@Composable
+fun LiquidGlassChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    selectedPrimary: Color = MwColors.BrandPinkDeep,
+    selectedSecondary: Color = MwColors.BrandLavenderDeep,
+) {
+    val haptic = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "glassChipScale",
+    )
+    val contentTint by animateColorAsState(
+        targetValue = if (selected) Color.White else MwColors.BrandInk,
+        animationSpec = tween(180),
+        label = "glassChipText",
+    )
+    val shape = RoundedCornerShape(999.dp)
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .then(
+                if (selected) {
+                    Modifier
+                        .shadow(
+                            elevation = 8.dp,
+                            shape = shape,
+                            ambientColor = selectedPrimary.copy(alpha = 0.34f),
+                            spotColor = selectedSecondary.copy(alpha = 0.34f),
+                        )
+                        .clip(shape)
+                        .background(Brush.horizontalGradient(listOf(selectedPrimary, selectedSecondary)))
+                        .drawWithCache {
+                            val r = size.height / 2f
+                            val gloss = Brush.verticalGradient(
+                                listOf(Color.White.copy(alpha = 0.42f), Color.Transparent),
+                                endY = size.height * 0.56f,
+                            )
+                            val rim = Brush.linearGradient(
+                                listOf(Color.White.copy(alpha = 0.78f), Color.White.copy(alpha = 0.25f)),
+                            )
+                            onDrawBehind {
+                                drawRoundRect(gloss, cornerRadius = CornerRadius(r, r))
+                                drawRoundRect(rim, cornerRadius = CornerRadius(r, r), style = Stroke(1.dp.toPx()))
+                            }
+                        }
+                } else {
+                    Modifier.liquidGlass(
+                        shape = shape,
+                        cornerRadius = 999.dp,
+                        tint = Color(0xBCFFFBF6),
+                        bottomTint = Color(0xA8F7ECF4),
+                        elevation = 5.dp,
+                        borderWidth = 1.1.dp,
+                        sheenAlpha = 0.68f,
+                        ambientShadowAlpha = 0.08f,
+                    )
+                },
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            )
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = contentTint, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(5.dp))
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                color = contentTint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Circular / pill frosted Liquid Glass button with spring-loaded tactile press bounce & haptics.
  */
 @Composable
 fun LiquidGlassPillButton(
@@ -231,15 +390,16 @@ fun LiquidGlassPillButton(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     cornerRadius: Dp = 999.dp,
-    tint: Color = Color(0xCAFFFBF6),
+    tint: Color = Color(0xCCFFFBF6),
     accentHighlight: Color = MwColors.BrandLavender,
     elevation: Dp = 10.dp,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
+        targetValue = if (pressed) 0.89f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium,
@@ -258,16 +418,19 @@ fun LiquidGlassPillButton(
                 shape = shape,
                 cornerRadius = cornerRadius,
                 tint = tint,
-                bottomTint = MwColors.BrandBlush.copy(alpha = 0.74f),
+                bottomTint = MwColors.BrandBlush.copy(alpha = 0.72f),
                 accentHighlight = accentHighlight,
                 elevation = elevation,
                 borderWidth = 1.25.dp,
-                sheenAlpha = 0.72f,
+                sheenAlpha = 0.76f,
             )
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
         content = content,
@@ -275,7 +438,7 @@ fun LiquidGlassPillButton(
 }
 
 /**
- * Luminous frosted Liquid Glass primary play/pause orb with specular dome highlight.
+ * Luminous frosted Liquid Glass primary play/pause orb with specular dome highlight & haptics.
  */
 @Composable
 fun LiquidGlassPlayOrb(
@@ -286,10 +449,11 @@ fun LiquidGlassPlayOrb(
     accentSecondary: Color = MwColors.BrandLavenderDeep,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.89f else 1f,
+        targetValue = if (pressed) 0.88f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioLowBouncy,
             stiffness = Spring.StiffnessMedium,
@@ -304,27 +468,24 @@ fun LiquidGlassPlayOrb(
                 scaleY = scale
             }
             .shadow(
-                elevation = 18.dp,
+                elevation = 20.dp,
                 shape = CircleShape,
-                ambientColor = accentPrimary.copy(alpha = 0.42f),
-                spotColor = accentSecondary.copy(alpha = 0.45f),
+                ambientColor = accentPrimary.copy(alpha = 0.44f),
+                spotColor = accentSecondary.copy(alpha = 0.48f),
             )
             .clip(CircleShape)
             .drawWithCache {
                 val radius = this.size.minDimension / 2f
                 val center = Offset(this.size.width / 2f, this.size.height / 2f)
                 val fillBrush = Brush.linearGradient(
-                    colors = listOf(
-                        accentPrimary,
-                        accentSecondary,
-                    ),
+                    colors = listOf(accentPrimary, accentSecondary),
                     start = Offset(0f, 0f),
                     end = Offset(this.size.width, this.size.height),
                 )
                 val glossBrush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.52f),
-                        Color.White.copy(alpha = 0.14f),
+                        Color.White.copy(alpha = 0.56f),
+                        Color.White.copy(alpha = 0.16f),
                         Color.Transparent,
                     ),
                     center = Offset(this.size.width * 0.34f, this.size.height * 0.24f),
@@ -332,9 +493,9 @@ fun LiquidGlassPlayOrb(
                 )
                 val rimBrush = Brush.linearGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.90f),
-                        Color.White.copy(alpha = 0.25f),
-                        MwColors.BrandButter.copy(alpha = 0.65f),
+                        Color.White.copy(alpha = 0.94f),
+                        Color.White.copy(alpha = 0.26f),
+                        MwColors.BrandButter.copy(alpha = 0.72f),
                     ),
                     start = Offset.Zero,
                     end = Offset(this.size.width, this.size.height),
@@ -353,7 +514,10 @@ fun LiquidGlassPlayOrb(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
         content = content,
@@ -374,6 +538,7 @@ fun LiquidGlassSegmentedCapsule(
     activeColor: Color = MwColors.BrandPinkDeep,
 ) {
     if (labels.isEmpty()) return
+    val haptic = LocalHapticFeedback.current
     val outerShape = RoundedCornerShape(999.dp)
     BoxWithConstraints(
         modifier = modifier
@@ -385,7 +550,7 @@ fun LiquidGlassSegmentedCapsule(
                 bottomTint = MwColors.BrandLavenderSoft.copy(alpha = 0.78f),
                 elevation = 10.dp,
                 borderWidth = 1.25.dp,
-                sheenAlpha = 0.68f,
+                sheenAlpha = 0.72f,
             )
             .padding(4.dp),
     ) {
@@ -401,17 +566,16 @@ fun LiquidGlassSegmentedCapsule(
             label = "glassSegmentOffset",
         )
 
-        // Sliding liquid active capsule
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
                 .width(segmentWidth)
                 .fillMaxHeight()
                 .shadow(
-                    elevation = 6.dp,
+                    elevation = 7.dp,
                     shape = outerShape,
-                    ambientColor = activeColor.copy(alpha = 0.30f),
-                    spotColor = activeColor.copy(alpha = 0.32f),
+                    ambientColor = activeColor.copy(alpha = 0.34f),
+                    spotColor = activeColor.copy(alpha = 0.36f),
                 )
                 .clip(outerShape)
                 .background(
@@ -421,8 +585,8 @@ fun LiquidGlassSegmentedCapsule(
                 )
                 .drawWithCache {
                     val gloss = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.38f), Color.Transparent),
-                        endY = size.height * 0.55f,
+                        colors = listOf(Color.White.copy(alpha = 0.42f), Color.Transparent),
+                        endY = size.height * 0.56f,
                     )
                     onDrawBehind {
                         drawRoundRect(
@@ -438,7 +602,7 @@ fun LiquidGlassSegmentedCapsule(
                 val isSelected = idx == safeIndex
                 val contentColor by animateColorAsState(
                     targetValue = if (isSelected) Color.White else MwColors.BrandInkSecondary,
-                    animationSpec = tween(220),
+                    animationSpec = tween(200),
                     label = "segmentTextColor",
                 )
                 val icon = icons.getOrNull(idx)
@@ -450,7 +614,10 @@ fun LiquidGlassSegmentedCapsule(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = { onSelect(idx) },
+                            onClick = {
+                                if (!isSelected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(idx)
+                            },
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
@@ -467,7 +634,7 @@ fun LiquidGlassSegmentedCapsule(
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
                         color = contentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -489,6 +656,7 @@ fun LiquidGlassFloatingNavBar(
     modifier: Modifier = Modifier,
 ) {
     if (items.isEmpty()) return
+    val haptic = LocalHapticFeedback.current
     val outerShape = RoundedCornerShape(34.dp)
     val selectedIndex = items.indexOfFirst { it.id == selectedId }.coerceAtLeast(0)
 
@@ -499,13 +667,13 @@ fun LiquidGlassFloatingNavBar(
             .liquidGlass(
                 shape = outerShape,
                 cornerRadius = 34.dp,
-                tint = Color(0xCBFFFBF6),
-                bottomTint = Color(0xCCF7ECF4),
+                tint = Color(0xC2FFFBF6),
+                bottomTint = Color(0xC4F7ECF4),
                 accentHighlight = MwColors.BrandPink,
-                elevation = 20.dp,
+                elevation = 22.dp,
                 borderWidth = 1.4.dp,
-                sheenAlpha = 0.72f,
-                ambientShadowAlpha = 0.16f,
+                sheenAlpha = 0.78f,
+                ambientShadowAlpha = 0.17f,
             )
             .padding(horizontal = 6.dp, vertical = 6.dp),
     ) {
@@ -519,7 +687,6 @@ fun LiquidGlassFloatingNavBar(
             label = "navLiquidPillOffset",
         )
 
-        // Sliding luminous glass indicator lens behind active tab
         Box(
             modifier = Modifier
                 .offset(x = pillOffset)
@@ -529,13 +696,13 @@ fun LiquidGlassFloatingNavBar(
                 .liquidGlass(
                     shape = RoundedCornerShape(28.dp),
                     cornerRadius = 28.dp,
-                    tint = Color(0xECFFEAF1),
-                    bottomTint = Color(0xE8EFE7FA),
+                    tint = Color(0xF0FFEAF1),
+                    bottomTint = Color(0xECEFE7FA),
                     accentHighlight = MwColors.BrandPinkDeep,
                     elevation = 6.dp,
-                    borderWidth = 1.15.dp,
-                    sheenAlpha = 0.80f,
-                    ambientShadowAlpha = 0.10f,
+                    borderWidth = 1.2.dp,
+                    sheenAlpha = 0.84f,
+                    ambientShadowAlpha = 0.11f,
                 ),
         )
 
@@ -582,7 +749,10 @@ fun LiquidGlassFloatingNavBar(
                         .clickable(
                             interactionSource = interaction,
                             indication = null,
-                            onClick = { onSelect(item.id) },
+                            onClick = {
+                                if (!isSelected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(item.id)
+                            },
                         ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -610,7 +780,7 @@ fun LiquidGlassFloatingNavBar(
 }
 
 /**
- * Elastic Apple Music-style fluid capsule scrubber (thickens smoothly while scrubbing).
+ * Elastic Apple Music-style fluid capsule scrubber (thickens smoothly while scrubbing + haptics).
  */
 @Composable
 fun AppleMusicGlassScrubber(
@@ -623,6 +793,7 @@ fun AppleMusicGlassScrubber(
     activeSecondary: Color = MwColors.BrandLavenderDeep,
     trackColor: Color = MwColors.BrandInk.copy(alpha = 0.14f),
 ) {
+    val haptic = LocalHapticFeedback.current
     var isDragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(progress.coerceIn(0f, 1f)) }
     val currentOnSeekStart by rememberUpdatedState(onSeekStart)
@@ -645,6 +816,7 @@ fun AppleMusicGlassScrubber(
             .height(28.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     val frac = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                     currentOnSeekStart()
                     currentOnSeekChange(frac)
@@ -654,6 +826,7 @@ fun AppleMusicGlassScrubber(
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         isDragging = true
                         dragValue = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                         currentOnSeekStart()
@@ -665,6 +838,7 @@ fun AppleMusicGlassScrubber(
                         currentOnSeekChange(dragValue)
                     },
                     onDragEnd = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         isDragging = false
                         currentOnSeekFinish(dragValue)
                     },
@@ -683,13 +857,11 @@ fun AppleMusicGlassScrubber(
         ) {
             val h = size.height
             val r = CornerRadius(h / 2f, h / 2f)
-            // Frosted inactive capsule track
             drawRoundRect(
                 color = trackColor,
                 size = size,
                 cornerRadius = r,
             )
-            // Active liquid gradient fill
             val fillWidth = (size.width * displayed).coerceIn(0f, size.width)
             if (fillWidth > 1f) {
                 drawRoundRect(
@@ -697,20 +869,18 @@ fun AppleMusicGlassScrubber(
                     size = Size(fillWidth, h),
                     cornerRadius = r,
                 )
-                // Glossy top refraction streak inside active bar
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.55f), Color.Transparent),
+                        colors = listOf(Color.White.copy(alpha = 0.58f), Color.Transparent),
                         endY = h * 0.6f,
                     ),
                     size = Size(fillWidth, h * 0.58f),
                     cornerRadius = r,
                 )
             }
-            // Delicate outer rim on the bar when expanded
             if (isDragging) {
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.72f),
+                    color = Color.White.copy(alpha = 0.78f),
                     size = size,
                     cornerRadius = r,
                     style = Stroke(width = 1.dp.toPx()),
@@ -721,7 +891,7 @@ fun AppleMusicGlassScrubber(
 }
 
 /**
- * Compact animated equalizer indicator bars for the floating Liquid Glass MiniPlayer.
+ * Compact animated equalizer indicator bars for the floating Liquid Glass MiniPlayer & active rows.
  */
 @Composable
 fun LiveMiniBars(
@@ -758,7 +928,7 @@ fun LiveMiniBars(
 }
 
 /**
- * Real-time beat-synced spectrum visualizer animated by active BPM & playing state.
+ * Real-time beat-synced mastering-grade spectrum visualizer with luminous specular caps.
  */
 @Composable
 fun BeatSpectrumVisualizer(
@@ -800,10 +970,15 @@ fun BeatSpectrumVisualizer(
             }
             val barH = maxH * wave
             val topY = (maxH - barH) * 0.5f
-            val color = Brush.verticalGradient(colors = listOf(accentSecondary, accentPrimary))
+            val x = i * (barWidth + gap)
+            val color = Brush.verticalGradient(
+                colors = listOf(Color.White.copy(alpha = 0.82f), accentSecondary, accentPrimary),
+                startY = topY,
+                endY = topY + barH,
+            )
             drawRoundRect(
                 brush = color,
-                topLeft = Offset(i * (barWidth + gap), topY),
+                topLeft = Offset(x, topY),
                 size = Size(barWidth, barH),
                 cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
             )

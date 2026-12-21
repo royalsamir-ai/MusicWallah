@@ -35,6 +35,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.musicwallah.core.ui.LiquidGlassCard
+import com.musicwallah.core.ui.LiquidGlassSegmentedCapsule
 import com.musicwallah.core.ui.MwColors
 
 @Composable
@@ -45,37 +47,35 @@ fun WrappedScreen(
     val s = ui.summary
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MwColors.Obsidian),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize().background(Color.Transparent),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text("Wrapped & Receipts", style = MaterialTheme.typography.headlineMedium, color = MwColors.TextPrimary)
-            Text("Your Private Listening Calendar & Highlights", style = MaterialTheme.typography.labelMedium, color = MwColors.AccentGold)
+            Text("Wrapped & Receipts", style = MaterialTheme.typography.headlineMedium, color = MwColors.BrandInk)
+            Text("YOUR PRIVATE LISTENING CALENDAR & HIGHLIGHTS", style = MaterialTheme.typography.labelMedium, color = MwColors.BrandLavenderDeep)
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = ui.selectedDays == 30,
-                    onClick = { viewModel.load(30, "Monthly Recap") },
-                    label = { Text("Monthly") },
-                    border = null,
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                LiquidGlassSegmentedCapsule(
+                    labels = listOf("Monthly", "Annual"),
+                    selectedIndex = if (ui.selectedDays == 30) 0 else 1,
+                    onSelect = { idx ->
+                        if (idx == 0) viewModel.load(30, "Monthly Recap")
+                        else viewModel.load(365, "Wrapped 2026")
+                    },
+                    modifier = Modifier.weight(1f),
+                    height = 42.dp,
                 )
-                FilterChip(
-                    selected = ui.selectedDays == 365,
-                    onClick = { viewModel.load(365, "Wrapped 2026") },
-                    label = { Text("Annual Wrapped") },
-                    border = null,
-                )
-                Spacer(Modifier.weight(1f))
                 Button(
                     onClick = viewModel::shareReceipt,
-                    colors = ButtonDefaults.buttonColors(containerColor = MwColors.AccentCrimson),
+                    colors = ButtonDefaults.buttonColors(containerColor = MwColors.BrandPinkDeep),
+                    shape = RoundedCornerShape(999.dp),
                 ) {
                     Icon(Icons.Rounded.ReceiptLong, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Receipt PNG")
+                    Text("Receipt", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -91,7 +91,7 @@ fun WrappedScreen(
 
             // Active Listening Calendar Heatmap
             item {
-                Surface(color = MwColors.Surface, shape = RoundedCornerShape(16.dp)) {
+                LiquidGlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Activity Heatmap (Peak Hour: ${s.peakHour}:00)", color = MwColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
                         val values = s.activeDayCounts.entries.sortedBy { it.key }.takeLast(28)
@@ -114,9 +114,9 @@ fun WrappedScreen(
             }
 
             item {
-                Surface(color = MwColors.Surface, shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Top Tracks", color = MwColors.AccentGold, style = MaterialTheme.typography.titleMedium)
+                LiquidGlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Top Tracks", color = MwColors.BrandLavenderDeep, style = MaterialTheme.typography.titleMedium)
                         s.topTracks.forEachIndexed { idx, (name, count) ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("${idx + 1}. $name", color = MwColors.TextPrimary, modifier = Modifier.weight(1f), maxLines = 1)
@@ -128,9 +128,9 @@ fun WrappedScreen(
             }
 
             item {
-                Surface(color = MwColors.Surface, shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Top Artists", color = MwColors.AccentCrimson, style = MaterialTheme.typography.titleMedium)
+                LiquidGlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Top Artists", color = MwColors.BrandPinkDeep, style = MaterialTheme.typography.titleMedium)
                         s.topArtists.forEach { (artist, count) ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(artist, color = MwColors.TextPrimary, modifier = Modifier.weight(1f), maxLines = 1)
@@ -146,10 +146,10 @@ fun WrappedScreen(
 
 @Composable
 private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(color = MwColors.SurfaceElevated, shape = RoundedCornerShape(14.dp), modifier = modifier) {
-        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.titleLarge, color = MwColors.AccentGold, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MwColors.TextSecondary)
+    LiquidGlassCard(cornerRadius = 22.dp, modifier = modifier) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(value, style = MaterialTheme.typography.headlineMedium, color = MwColors.BrandPinkDeep, fontWeight = FontWeight.ExtraBold)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MwColors.BrandInkSecondary)
         }
     }
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.musicwallah.core.ui.LiquidGlassCard
 import com.musicwallah.core.ui.MwColors
 
 @Composable
@@ -63,22 +64,22 @@ fun SocialScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MwColors.Obsidian),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize().background(Color.Transparent),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text("Social & P2P", style = MaterialTheme.typography.headlineMedium, color = MwColors.TextPrimary)
-            Text("Listen Together • Walkie-Talkie • Sound Capsules • Importers", style = MaterialTheme.typography.labelMedium, color = MwColors.AccentGold)
+            Text("Social & P2P", style = MaterialTheme.typography.headlineMedium, color = MwColors.BrandInk)
+            Text("LISTEN TOGETHER • WALKIE-TALKIE • SOUND CAPSULES • IMPORTERS", style = MaterialTheme.typography.labelMedium, color = MwColors.BrandLavenderDeep)
             ui.statusMessage?.let {
                 Spacer(Modifier.height(6.dp))
-                Text(it, color = MwColors.AccentGold, style = MaterialTheme.typography.bodyMedium)
+                Text(it, color = MwColors.BrandPinkDeep, style = MaterialTheme.typography.bodyMedium)
             }
         }
 
         // Listen Together & Walkie-Talkie
         item {
-            Surface(color = MwColors.Surface, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, MwColors.BrandBorder)) {
+            LiquidGlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row {
                         Icon(Icons.Rounded.Group, null, tint = MwColors.AccentGold)
@@ -142,7 +143,7 @@ fun SocialScreen(
 
         // Sound Capsules (.json playlist + optional voice intro)
         item {
-            Surface(color = MwColors.Surface, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, MwColors.BrandBorder)) {
+            LiquidGlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Sound Capsules (.json + Voice Intro)", color = MwColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -166,7 +167,7 @@ fun SocialScreen(
 
         // Spotify / Apple Music Importer + Local SQLite Backup
         item {
-            Surface(color = MwColors.Surface, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, MwColors.BrandBorder)) {
+            LiquidGlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Spotify & Apple Music Importer", color = MwColors.TextPrimary, style = MaterialTheme.typography.titleMedium)
                     OutlinedTextField(

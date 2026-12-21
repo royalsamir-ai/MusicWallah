@@ -49,7 +49,7 @@ object MwColors {
     val Obsidian = BrandCream
     val Surface = BrandCard
     val SurfaceElevated = BrandBlush
-    val GlassFill = Color(0xEEFFFBF6)
+    val GlassFill = Color(0xD6FFFBF6)
     val GlassBorder = BrandInkOutline
     val AccentCrimson = BrandPinkDeep
     val AccentGold = BrandLavenderDeep
@@ -83,21 +83,21 @@ private val MusicWallahColorScheme = lightColorScheme(
 )
 
 private val MusicWallahTypography = Typography(
-    displaySmall = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, color = MwColors.BrandInk),
-    headlineMedium = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, color = MwColors.BrandInk),
-    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = MwColors.BrandInk),
-    titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = MwColors.BrandInk),
-    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, color = MwColors.BrandInk),
+    displaySmall = TextStyle(fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp, color = MwColors.BrandInk),
+    headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.55).sp, color = MwColors.BrandInk),
+    titleLarge = TextStyle(fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.35).sp, color = MwColors.BrandInk),
+    titleMedium = TextStyle(fontSize = 15.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.15).sp, color = MwColors.BrandInk),
+    bodyLarge = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp, color = MwColors.BrandInk),
     bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal, color = MwColors.BrandInkSecondary),
-    labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, color = MwColors.BrandInk),
-    labelMedium = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp, color = MwColors.BrandInkSecondary),
+    labelLarge = TextStyle(fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.05.sp, color = MwColors.BrandInk),
+    labelMedium = TextStyle(fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.45.sp, color = MwColors.BrandInkSecondary),
 )
 
 private val MusicWallahShapes = Shapes(
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable

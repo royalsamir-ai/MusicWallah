@@ -64,7 +64,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.musicwallah.core.model.AudioQualityPreset
 import com.musicwallah.core.model.VideoQualityPreset
+import com.musicwallah.core.ui.LiquidGlassCard
+import com.musicwallah.core.ui.LiquidGlassChip
 import com.musicwallah.core.ui.MwColors
+import com.musicwallah.core.ui.liquidGlass
 
 @Composable
 fun SettingsScreen(
@@ -89,52 +92,54 @@ fun SettingsScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(MwColors.Obsidian),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize().background(Color.Transparent),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = com.musicwallah.core.ui.LocalGlassBottomPadding.current),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Text("Settings", style = MaterialTheme.typography.headlineMedium, color = MwColors.TextPrimary)
-            Text("Private • Ad-Free • Studio Audio", style = MaterialTheme.typography.labelMedium, color = MwColors.AccentGold)
+            Text("Settings", style = MaterialTheme.typography.headlineMedium, color = MwColors.BrandInk)
+            Text("PRIVATE • AD-FREE • STUDIO AUDIO", style = MaterialTheme.typography.labelMedium, color = MwColors.BrandLavenderDeep)
         }
 
         // Quick Hub shortcuts for Wrapped & Social/P2P
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
                     onClick = onOpenWrapped,
-                    colors = ButtonDefaults.buttonColors(containerColor = MwColors.SurfaceElevated),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .liquidGlass(shape = RoundedCornerShape(22.dp), cornerRadius = 22.dp, tint = Color(0xDCFCE9EF), bottomTint = Color(0xCCF0EAF8), elevation = 10.dp),
                 ) {
-                    Icon(Icons.Rounded.ReceiptLong, null, tint = MwColors.AccentGold, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.ReceiptLong, null, tint = MwColors.BrandPinkDeep, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Wrapped", color = MwColors.TextPrimary)
+                    Text("Wrapped", color = MwColors.BrandInk)
                 }
                 Button(
                     onClick = onOpenSocial,
-                    colors = ButtonDefaults.buttonColors(containerColor = MwColors.SurfaceElevated),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .liquidGlass(shape = RoundedCornerShape(22.dp), cornerRadius = 22.dp, tint = Color(0xDCF0EAF8), bottomTint = Color(0xCCFCE9EF), elevation = 10.dp),
                 ) {
-                    Text("P2P & Rooms", color = MwColors.TextPrimary)
+                    Text("P2P & Rooms", color = MwColors.BrandInk)
                 }
             }
         }
 
         // Phase 7: Cross-Promotion "Explore Study Wallah" Banner
         item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                border = BorderStroke(1.5.dp, MwColors.BrandBorder),
+            LiquidGlassCard(
+                cornerRadius = 26.dp,
+                tint = Color(0xCCFCE9EF),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { viewModel.openExternalUrl(remoteCfg.studyWallahUrl) },
             ) {
                 Row(
-                    modifier = Modifier
-                        .background(Brush.horizontalGradient(listOf(MwColors.BrandBlush, MwColors.BrandLavenderSoft)))
-                        .padding(16.dp),
+                    modifier = Modifier.padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Rounded.School, null, tint = MwColors.BrandLavenderDeep, modifier = Modifier.size(30.dp))
@@ -150,7 +155,7 @@ fun SettingsScreen(
 
         // Phase 1: Optional Multi-Account YouTube Sync
         item {
-            Surface(color = MwColors.Surface, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, MwColors.BrandBorder)) {
+            LiquidGlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Lock, null, tint = MwColors.AccentGold, modifier = Modifier.size(18.dp))
@@ -229,28 +234,26 @@ fun SettingsScreen(
 
         // Streaming Quality & Preferences
         item {
-            Surface(color = MwColors.Surface, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, MwColors.BrandBorder)) {
+            LiquidGlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Streaming & Ecosystem", style = MaterialTheme.typography.titleMedium, color = MwColors.TextPrimary)
+                    Text("Streaming & Ecosystem", style = MaterialTheme.typography.titleMedium, color = MwColors.BrandInk)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(AudioQualityPreset.entries) { preset ->
-                            FilterChip(
+                            LiquidGlassChip(
+                                label = preset.label,
                                 selected = prefs.audioQuality == preset,
                                 onClick = { viewModel.setAudioQuality(preset) },
-                                label = { Text(preset.label) },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MwColors.AccentCrimson, selectedLabelColor = Color.White),
-                                border = null,
                             )
                         }
                     }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(VideoQualityPreset.entries) { preset ->
-                            FilterChip(
+                            LiquidGlassChip(
+                                label = preset.label,
                                 selected = prefs.videoQuality == preset,
                                 onClick = { viewModel.setVideoQuality(preset) },
-                                label = { Text(preset.label) },
-                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MwColors.AccentGold, selectedLabelColor = Color.White),
-                                border = null,
+                                selectedPrimary = MwColors.BrandLavenderDeep,
+                                selectedSecondary = MwColors.BrandPinkDeep,
                             )
                         }
                     }
@@ -273,7 +276,7 @@ fun SettingsScreen(
 
         // Phase 7 & 8: Remote Live Config + Hidden ₹9 VIP Preview Toggle
         item {
-            Surface(color = MwColors.Surface, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, MwColors.BrandBorder)) {
+            LiquidGlassCard(cornerRadius = 26.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Live Remote Config", style = MaterialTheme.typography.titleMedium, color = MwColors.TextPrimary)
                     Text("Anon UUID: ${state.anonUuid.take(12)}…", style = MaterialTheme.typography.labelMedium, color = MwColors.TextMuted)
