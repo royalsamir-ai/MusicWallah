@@ -150,6 +150,7 @@ class PlaybackController @Inject constructor(
                 debugStreamUrl = "NULL",
                 debugHttpStatus = "Pending",
                 debugPlayerError = "None",
+                playerStatusLabel = "Buffering...",
             )
         }
 
@@ -157,41 +158,54 @@ class PlaybackController @Inject constructor(
         if (mc == null) {
             pendingPlayRequest = Triple(track, list, startRadio)
         } else {
-            if (mode == PlaybackMode.MUSIC_VIDEO_1080P) {
-                isResolvingStream = true
-                appScope.launch {
-                    try {
-                        val extras = resolveExtrasForMode(track.id, mode, _state.value.selectedSubtitleLang)
-                        if (extras == null) {
-                            // Graceful fallback: try Audio Mode so track still plays instead of stalling at 0:00
-                            withContext(mainDispatcher) {
-                                val fallbackItems = queueSnapshot.map {
-                                    it.toMediaItem(PlaybackMode.AUDIO_ONLY, null)
-                                }
-                                mc.setMediaItems(fallbackItems, startIndex, 0L)
-                                mc.prepare()
-                                mc.play()
-                            }
-                            return@launch
-                        }
-                        withContext(mainDispatcher) {
-                            val mediaItems = queueSnapshot.mapIndexed { idx, t ->
-                                t.toMediaItem(mode, _state.value.selectedSubtitleLang, if (idx == startIndex) extras else null)
-                            }
-                            mc.setMediaItems(mediaItems, startIndex, 0L)
-                            mc.prepare()
-                            mc.play()
-                        }
-                    } finally {
-                        isResolvingStream = false
+            isResolvingStream = true
+            appScope.launch {
+                try {
+                    val extras = resolveExtrasForMode(track.id, mode, _state.value.selectedSubtitleLang)
+                    if (extras == null) {
+                        return@launch
                     }
+                    if (_state.value.currentTrack?.id != track.id) return@launch
+
+                    val resolvedDirectUri = (
+                        extras.getString(PlayerConstants.EXTRA_RESOLVED_HLS_URL)
+                            ?: if (mode == PlaybackMode.MUSIC_VIDEO_1080P) {
+                                extras.getString(PlayerConstants.EXTRA_RESOLVED_VIDEO_URL)
+                            } else {
+                                null
+                            }
+                            ?: extras.getString(PlayerConstants.EXTRA_RESOLVED_AUDIO_URL)
+                        )?.let { android.net.Uri.parse(it) }
+
+                    withContext(mainDispatcher) {
+                        val mediaItems = queueSnapshot.mapIndexed { idx, t ->
+                            val baseItem = t.toMediaItem(
+                                mode = mode,
+                                subtitleLang = _state.value.selectedSubtitleLang,
+                                resolvedExtras = if (idx == startIndex) extras else null,
+                            )
+                            if (idx == startIndex && resolvedDirectUri != null) {
+                                baseItem.buildUpon()
+                                    .setUri(resolvedDirectUri)
+                                    .setRequestMetadata(
+                                        androidx.media3.common.MediaItem.RequestMetadata.Builder()
+                                            .setMediaUri(resolvedDirectUri)
+                                            .setExtras(baseItem.requestMetadata.extras)
+                                            .build(),
+                                    )
+                                    .build()
+                            } else {
+                                baseItem
+                            }
+                        }
+                        mc.setMediaItems(mediaItems, startIndex, 0L)
+                        mc.prepare()
+                        mc.playWhenReady = true
+                        mc.play()
+                    }
+                } finally {
+                    isResolvingStream = false
                 }
-            } else {
-                // Lazy background-thread resolution via ResolvingDataSource for instant Audio Mode launch
-                val mediaItems = queueSnapshot.map { it.toMediaItem(mode, _state.value.selectedSubtitleLang) }
-                mc.setMediaItems(mediaItems, startIndex, 0L)
-                mc.prepare()
-                mc.play()
             }
         }
 
@@ -435,14 +449,40 @@ class PlaybackController @Inject constructor(
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            _state.update { it.copy(isPlaying = isPlaying) }
+            _state.update {
+                it.copy(
+                    isPlaying = isPlaying,
+                    playerStatusLabel = when {
+                        isPlaying -> "Playing"
+                        it.errorMessage != null -> it.errorMessage!!
+                        it.isBuffering -> "Buffering..."
+                        else -> it.playerStatusLabel
+                    },
+                )
+            }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            val statusText = when (playbackState) {
+                Player.STATE_BUFFERING -> "Buffering..."
+                Player.STATE_READY -> {
+                    controller?.let { mc ->
+                        if (mc.playWhenReady && !mc.isPlaying) mc.play()
+                    }
+                    if (controller?.isPlaying == true) "Playing" else "Ready"
+                }
+                Player.STATE_ENDED -> "Ended"
+                else -> _state.value.playerStatusLabel
+            }
             _state.update {
                 it.copy(
-                    isBuffering = playbackState == Player.STATE_BUFFERING,
+                    isBuffering = isResolvingStream || playbackState == Player.STATE_BUFFERING,
                     errorMessage = if (playbackState == Player.STATE_READY) null else it.errorMessage,
+                    playerStatusLabel = if (_state.value.errorMessage != null && playbackState == Player.STATE_IDLE) {
+                        _state.value.errorMessage!!
+                    } else {
+                        statusText
+                    },
                 )
             }
         }
@@ -490,6 +530,7 @@ class PlaybackController @Inject constructor(
                     errorMessage = fullErr,
                     debugHttpStatus = httpCode?.let { code -> "HTTP $code" } ?: it.debugHttpStatus,
                     debugPlayerError = fullErr,
+                    playerStatusLabel = fullErr,
                 )
             }
         }

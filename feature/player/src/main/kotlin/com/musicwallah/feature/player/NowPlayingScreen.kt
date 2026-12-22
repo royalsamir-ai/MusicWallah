@@ -623,6 +623,16 @@ fun NowPlayingScreen(
 
                     Spacer(Modifier.height(4.dp))
 
+                    Text(
+                        text = state.playerStatusLabel,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (state.errorMessage != null) Color(0xFFF87171) else MwColors.BrandInkSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
+
                     // Elastic Apple Music Fluid Capsule Scrubber
                     val shownProgress = if (isDraggingSlider) dragFraction else state.progress
                     AppleMusicGlassScrubber(

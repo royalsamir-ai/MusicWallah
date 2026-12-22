@@ -38,6 +38,7 @@ data class PlaybackUiState(
     val debugStreamUrl: String = "NULL",
     val debugHttpStatus: String = "—",
     val debugPlayerError: String = "None",
+    val playerStatusLabel: String = "Idle",
 ) {
     val hasActiveTrack: Boolean get() = currentTrack != null
     val progress: Float
