@@ -336,7 +336,7 @@ fun NowPlayingScreen(
                     .weight(1f),
                 contentAlignment = Alignment.Center,
             ) {
-                if (state.playbackMode == PlaybackMode.MUSIC_VIDEO_1080P && controller != null) {
+                if (state.playbackMode == PlaybackMode.MUSIC_VIDEO_1080P) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -357,7 +357,7 @@ fun NowPlayingScreen(
                             )
                             .background(Color.Black),
                     ) {
-                        // Preview artwork beneath TextureView so the video box never flashes black while buffering
+                        // Preview artwork beneath IFrame/PlayerView so the video box never flashes black while buffering
                         AsyncImage(
                             model = state.backdrop?.animatedCoverUrl ?: track.bestArtwork,
                             contentDescription = track.title,
@@ -366,25 +366,38 @@ fun NowPlayingScreen(
                         )
                         AndroidView(
                             factory = { ctx ->
-                                (android.view.LayoutInflater.from(ctx).inflate(
-                                    R.layout.mw_texture_player_view,
-                                    null,
-                                    false,
-                                ) as PlayerView).apply {
-                                    useController = false
-                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                                    player = controller
-                                    layoutParams = ViewGroup.LayoutParams(
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                        ViewGroup.LayoutParams.MATCH_PARENT,
-                                    )
+                                android.widget.FrameLayout(ctx).also { container ->
+                                    viewModel.attachIFrameView(container)
                                 }
                             },
-                            update = { view ->
-                                if (view.player !== controller) view.player = controller
+                            update = { container ->
+                                viewModel.attachIFrameView(container)
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
+                        if (controller != null && state.activeVideoStream != null) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    (android.view.LayoutInflater.from(ctx).inflate(
+                                        R.layout.mw_texture_player_view,
+                                        null,
+                                        false,
+                                    ) as PlayerView).apply {
+                                        useController = false
+                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                        player = controller
+                                        layoutParams = ViewGroup.LayoutParams(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                        )
+                                    }
+                                },
+                                update = { view ->
+                                    if (view.player !== controller) view.player = controller
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                         if (state.isBuffering) {
                             Box(
                                 modifier = Modifier
@@ -436,6 +449,18 @@ fun NowPlayingScreen(
                                 playerStyle = all[(all.indexOf(playerStyle) + 1) % all.size]
                             },
                     ) {
+                        // Hidden IFrame WebView beneath album artwork in Song Mode (zero UI change)
+                        AndroidView(
+                            factory = { ctx ->
+                                android.widget.FrameLayout(ctx).also { container ->
+                                    viewModel.attachIFrameView(container)
+                                }
+                            },
+                            update = { container ->
+                                viewModel.attachIFrameView(container)
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                         AsyncImage(
                             model = state.backdrop?.animatedCoverUrl ?: track.bestArtwork,
                             contentDescription = track.title,

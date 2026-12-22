@@ -47,6 +47,7 @@ class PlaybackController @Inject constructor(
     private val backdropRepository: BackdropRepository,
     private val preferencesStore: PlayerPreferencesStore,
     val audioFxEngine: AudioFxEngineController,
+    val iFrameEngine: YouTubeIFrameEngine,
     @ApplicationScope private val appScope: CoroutineScope,
     @MainDispatcher private val mainDispatcher: CoroutineDispatcher,
 ) {
@@ -62,11 +63,14 @@ class PlaybackController @Inject constructor(
     private var queueSnapshot: MutableList<Track> = mutableListOf()
     private var pendingPlayRequest: Triple<Track, List<Track>?, Boolean>? = null
     @Volatile private var isResolvingStream: Boolean = false
+    @Volatile private var useIFrameForCurrentTrack: Boolean = false
+    private var lastHandledEndedVideoId: String? = null
 
     init {
         connect()
         observeResolvedStreams()
         observePreferences()
+        observeIFrameState()
     }
 
     private fun connect() {
@@ -137,6 +141,67 @@ class PlaybackController @Inject constructor(
         }
     }
 
+    private fun observeIFrameState() {
+        appScope.launch {
+            iFrameEngine.state.collect { iframe ->
+                if (!useIFrameForCurrentTrack) return@collect
+                val curTrack = _state.value.currentTrack ?: return@collect
+                if (iframe.videoId != null && iframe.videoId != curTrack.id) return@collect
+
+                if (iframe.errorCode != null) {
+                    // Embed restricted (101/150/153) or failed: fall back automatically to ExoPlayer stream
+                    useIFrameForCurrentTrack = false
+                    _state.update {
+                        it.copy(
+                            playerStatusLabel = "IFrame ${iframe.errorCode} -> ExoPlayer fallback...",
+                            isBuffering = true,
+                        )
+                    }
+                    playViaExoPlayer(curTrack, _state.value.playbackMode)
+                    return@collect
+                }
+
+                val modeLabel = if (_state.value.playbackMode == PlaybackMode.MUSIC_VIDEO_1080P) {
+                    "Playing • HD Video"
+                } else {
+                    "Playing • HQ Audio"
+                }
+                _state.update { cur ->
+                    cur.copy(
+                        isPlaying = iframe.isPlaying,
+                        isBuffering = iframe.isBuffering,
+                        positionMs = iframe.positionMs,
+                        durationMs = if (iframe.durationMs > 0L) iframe.durationMs else cur.durationMs,
+                        errorMessage = null,
+                        debugPlayerError = "None",
+                        playerStatusLabel = when {
+                            iframe.isPlaying -> modeLabel
+                            iframe.isBuffering -> "Buffering..."
+                            iframe.isEnded -> "Ended"
+                            iframe.isReady -> "Paused"
+                            else -> "Buffering..."
+                        },
+                    )
+                }
+
+                if (iframe.isEnded && lastHandledEndedVideoId != curTrack.id) {
+                    lastHandledEndedVideoId = curTrack.id
+                    withContext(mainDispatcher) { skipNext() }
+                }
+            }
+        }
+    }
+
+    private fun isLocalOrDirectMedia(track: Track): Boolean {
+        val id = track.id
+        return id.startsWith("file://", ignoreCase = true) ||
+            id.startsWith("content://", ignoreCase = true) ||
+            id.startsWith("/") ||
+            id.endsWith(".mp3", ignoreCase = true) ||
+            id.endsWith(".m4a", ignoreCase = true) ||
+            id.endsWith(".opus", ignoreCase = true)
+    }
+
     fun playTrack(track: Track, newQueue: List<Track>? = null, startRadio: Boolean = true) {
         val mode = _state.value.playbackMode
         val list = if (!newQueue.isNullOrEmpty()) newQueue else listOf(track)
@@ -160,59 +225,15 @@ class PlaybackController @Inject constructor(
             )
         }
 
-        val mc = controller
-        if (mc == null) {
-            pendingPlayRequest = Triple(track, list, startRadio)
+        lastHandledEndedVideoId = null
+        if (!isLocalOrDirectMedia(track)) {
+            useIFrameForCurrentTrack = true
+            controller?.pause()
+            iFrameEngine.loadVideo(track.id)
         } else {
-            isResolvingStream = true
-            appScope.launch {
-                try {
-                    val extras = resolveExtrasForMode(track.id, mode, _state.value.selectedSubtitleLang)
-                    if (extras == null) {
-                        return@launch
-                    }
-                    if (_state.value.currentTrack?.id != track.id) return@launch
-
-                    val resolvedDirectUri = (
-                        extras.getString(PlayerConstants.EXTRA_RESOLVED_HLS_URL)
-                            ?: if (mode == PlaybackMode.MUSIC_VIDEO_1080P) {
-                                extras.getString(PlayerConstants.EXTRA_RESOLVED_VIDEO_URL)
-                            } else {
-                                null
-                            }
-                            ?: extras.getString(PlayerConstants.EXTRA_RESOLVED_AUDIO_URL)
-                        )?.let { android.net.Uri.parse(it) }
-
-                    withContext(mainDispatcher) {
-                        val mediaItems = queueSnapshot.mapIndexed { idx, t ->
-                            val baseItem = t.toMediaItem(
-                                mode = mode,
-                                subtitleLang = _state.value.selectedSubtitleLang,
-                                resolvedExtras = if (idx == startIndex) extras else null,
-                            )
-                            if (idx == startIndex && resolvedDirectUri != null) {
-                                baseItem.buildUpon()
-                                    .setUri(resolvedDirectUri)
-                                    .setRequestMetadata(
-                                        androidx.media3.common.MediaItem.RequestMetadata.Builder()
-                                            .setMediaUri(resolvedDirectUri)
-                                            .setExtras(baseItem.requestMetadata.extras)
-                                            .build(),
-                                    )
-                                    .build()
-                            } else {
-                                baseItem
-                            }
-                        }
-                        mc.setMediaItems(mediaItems, startIndex, 0L)
-                        mc.prepare()
-                        mc.playWhenReady = true
-                        mc.play()
-                    }
-                } finally {
-                    isResolvingStream = false
-                }
-            }
+            useIFrameForCurrentTrack = false
+            iFrameEngine.pause()
+            playViaExoPlayer(track, mode)
         }
 
         loadBackdropFor(track)
@@ -231,6 +252,63 @@ class PlaybackController @Inject constructor(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    private fun playViaExoPlayer(track: Track, mode: PlaybackMode) {
+        val list = queueSnapshot.ifEmpty { listOf(track) }
+        val startIndex = list.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
+        val mc = controller
+        if (mc == null) {
+            pendingPlayRequest = Triple(track, list, false)
+            return
+        }
+        isResolvingStream = true
+        appScope.launch {
+            try {
+                val extras = resolveExtrasForMode(track.id, mode, _state.value.selectedSubtitleLang)
+                    ?: return@launch
+                if (_state.value.currentTrack?.id != track.id) return@launch
+
+                val resolvedDirectUri = (
+                    extras.getString(PlayerConstants.EXTRA_RESOLVED_HLS_URL)
+                        ?: if (mode == PlaybackMode.MUSIC_VIDEO_1080P) {
+                            extras.getString(PlayerConstants.EXTRA_RESOLVED_VIDEO_URL)
+                        } else {
+                            null
+                        }
+                        ?: extras.getString(PlayerConstants.EXTRA_RESOLVED_AUDIO_URL)
+                    )?.let { android.net.Uri.parse(it) }
+
+                withContext(mainDispatcher) {
+                    val mediaItems = queueSnapshot.mapIndexed { idx, t ->
+                        val baseItem = t.toMediaItem(
+                            mode = mode,
+                            subtitleLang = _state.value.selectedSubtitleLang,
+                            resolvedExtras = if (idx == startIndex) extras else null,
+                        )
+                        if (idx == startIndex && resolvedDirectUri != null) {
+                            baseItem.buildUpon()
+                                .setUri(resolvedDirectUri)
+                                .setRequestMetadata(
+                                    androidx.media3.common.MediaItem.RequestMetadata.Builder()
+                                        .setMediaUri(resolvedDirectUri)
+                                        .setExtras(baseItem.requestMetadata.extras)
+                                        .build(),
+                                )
+                                .build()
+                        } else {
+                            baseItem
+                        }
+                    }
+                    mc.setMediaItems(mediaItems, startIndex, 0L)
+                    mc.prepare()
+                    mc.playWhenReady = true
+                    mc.play()
+                }
+            } finally {
+                isResolvingStream = false
             }
         }
     }
@@ -298,13 +376,8 @@ class PlaybackController @Inject constructor(
 
     fun playQueueIndex(index: Int) {
         if (index !in queueSnapshot.indices) return
-        val mc = controller ?: return
-        mc.seekTo(index, 0L)
-        mc.prepare()
-        mc.play()
         val track = queueSnapshot[index]
-        _state.update { it.copy(currentTrack = track, currentIndex = index, errorMessage = null) }
-        loadBackdropFor(track)
+        playTrack(track, queueSnapshot.toList(), startRadio = false)
     }
 
     fun addToQueue(track: Track) {
@@ -316,6 +389,14 @@ class PlaybackController @Inject constructor(
     }
 
     fun togglePlayPause() {
+        if (useIFrameForCurrentTrack) {
+            if (_state.value.isPlaying) {
+                iFrameEngine.pause()
+            } else {
+                iFrameEngine.play()
+            }
+            return
+        }
         val mc = controller ?: return
         if (mc.isPlaying) {
             mc.pause()
@@ -328,18 +409,36 @@ class PlaybackController @Inject constructor(
     }
 
     fun seekTo(positionMs: Long) {
-        controller?.seekTo(positionMs.coerceAtLeast(0L))
-        _state.update { it.copy(positionMs = positionMs.coerceAtLeast(0L)) }
+        val clamped = positionMs.coerceAtLeast(0L)
+        if (useIFrameForCurrentTrack) {
+            iFrameEngine.seekTo(clamped)
+            _state.update { it.copy(positionMs = clamped) }
+            return
+        }
+        controller?.seekTo(clamped)
+        _state.update { it.copy(positionMs = clamped) }
     }
 
     fun skipNext() {
-        controller?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
+        val nextIdx = _state.value.currentIndex + 1
+        if (nextIdx in queueSnapshot.indices) {
+            playQueueIndex(nextIdx)
+        } else {
+            controller?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
+        }
     }
 
     fun skipPrevious() {
-        val mc = controller ?: return
-        if (mc.currentPosition > 3_500L) mc.seekTo(0L)
-        else if (mc.hasPreviousMediaItem()) mc.seekToPreviousMediaItem()
+        if (_state.value.positionMs > 3_500L) {
+            seekTo(0L)
+            return
+        }
+        val prevIdx = _state.value.currentIndex - 1
+        if (prevIdx in queueSnapshot.indices) {
+            playQueueIndex(prevIdx)
+        } else {
+            controller?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() }
+        }
     }
 
     fun toggleShuffle() {
@@ -361,6 +460,9 @@ class PlaybackController @Inject constructor(
 
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.5f, 2.0f)
+        if (useIFrameForCurrentTrack) {
+            iFrameEngine.setPlaybackRate(clamped)
+        }
         val cur = audioFxEngine.runtimeState.value.settings
         audioFxEngine.setCustomDsp(
             speed = clamped,
@@ -373,11 +475,25 @@ class PlaybackController @Inject constructor(
     }
 
     /**
-     * Seamlessly toggles between Audio Mode (up to 256kbps Opus/AAC) and
-     * 1080p Music Video Mode while preserving exact playback position.
+     * Seamlessly toggles between Audio Mode and Music Video Mode while preserving
+     * exact playback position.
      */
     fun switchPlaybackMode(targetMode: PlaybackMode) {
         if (_state.value.playbackMode == targetMode) return
+        if (useIFrameForCurrentTrack) {
+            _state.update {
+                it.copy(
+                    playbackMode = targetMode,
+                    playerStatusLabel = if (it.isPlaying) {
+                        if (targetMode == PlaybackMode.MUSIC_VIDEO_1080P) "Playing • HD Video" else "Playing • HQ Audio"
+                    } else {
+                        it.playerStatusLabel
+                    },
+                )
+            }
+            appScope.launch { preferencesStore.setPlaybackMode(targetMode) }
+            return
+        }
         _state.update { it.copy(playbackMode = targetMode, isBuffering = true) }
         appScope.launch { preferencesStore.setPlaybackMode(targetMode) }
         val args = Bundle().apply {
@@ -419,7 +535,7 @@ class PlaybackController @Inject constructor(
         progressJob = appScope.launch {
             while (isActive) {
                 val mc = controller
-                if (mc != null && _state.value.hasActiveTrack) {
+                if (!useIFrameForCurrentTrack && mc != null && _state.value.hasActiveTrack) {
                     withContext(mainDispatcher) {
                         val dur = mc.duration.takeIf { it > 0L } ?: _state.value.durationMs
                         _state.update {
@@ -455,6 +571,7 @@ class PlaybackController @Inject constructor(
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (useIFrameForCurrentTrack) return
             _state.update {
                 it.copy(
                     isPlaying = isPlaying,
@@ -469,6 +586,7 @@ class PlaybackController @Inject constructor(
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (useIFrameForCurrentTrack) return
             val statusText = when (playbackState) {
                 Player.STATE_BUFFERING -> "Buffering..."
                 Player.STATE_READY -> {

@@ -77,6 +77,8 @@ class PlayerViewModel @Inject constructor(
     }
     fun playQueueIndex(index: Int) = playbackController.playQueueIndex(index)
     fun retryStream() = playbackController.retryCurrentStream()
+    fun attachIFrameView(container: android.widget.FrameLayout) =
+        playbackController.iFrameEngine.attachTo(container)
 
     fun openComments() {
         val videoId = playbackController.state.value.currentTrack?.id ?: return
