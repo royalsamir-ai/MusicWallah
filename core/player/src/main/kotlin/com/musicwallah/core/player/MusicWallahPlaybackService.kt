@@ -86,11 +86,13 @@ class MusicWallahPlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
     private var fxCollectorJob: Job? = null
     private var engineLoopJob: Job? = null
+    private var bufferingWatchdogJob: Job? = null
     private var isCrossfading = false
     private var crossfadeStartMs = 0L
     private var crossfadeDurationMs = 0L
     private var crossfadeTargetVideoId: String? = null
     private val retriedVideoIds = mutableSetOf<String>()
+    private val m4aFallbackTriedIds = mutableSetOf<String>()
     private val skippedSegmentIds = mutableSetOf<String>()
     private var activeSegments: List<SponsorSegment> = emptyList()
     private var loadedSponsorVideoId: String? = null
@@ -151,7 +153,7 @@ class MusicWallahPlaybackService : MediaSessionService() {
             .build()
 
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
+            .setBufferDurationsMs(15_000, 60_000, 1_000, 2_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -319,6 +321,7 @@ class MusicWallahPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        bufferingWatchdogJob?.cancel()
         fxCollectorJob?.cancel()
         engineLoopJob?.cancel()
         systemAudioFx.releaseEffects()
@@ -336,10 +339,35 @@ class MusicWallahPlaybackService : MediaSessionService() {
             }
         }
 
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            bufferingWatchdogJob?.cancel()
+            if (playbackState == Player.STATE_BUFFERING) {
+                val exo = activePlayer()
+                val currentItem = exo.currentMediaItem ?: return
+                val videoId = currentItem.mediaId.takeIf { it.isNotBlank() } ?: return
+                val mode = currentItem.mediaMetadata.extras?.getString(PlayerConstants.EXTRA_PLAYBACK_MODE)
+                    ?.let { runCatching { PlaybackMode.valueOf(it) }.getOrNull() }
+                    ?: PlaybackMode.AUDIO_ONLY
+                val subLang = currentItem.mediaMetadata.extras?.getString(PlayerConstants.EXTRA_SUBTITLE_LANG)
+                if (m4aFallbackTriedIds.add(videoId)) {
+                    bufferingWatchdogJob = appScope.launch {
+                        delay(5_000L)
+                        withContext(mainDispatcher) {
+                            val act = activePlayer()
+                            if (act.playbackState == Player.STATE_BUFFERING && act.currentMediaItem?.mediaId == videoId) {
+                                fallbackToM4aOrMuxed(act, videoId, mode, subLang)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             val item = mediaItem ?: return
             val videoId = item.mediaId.takeIf { it.isNotBlank() } ?: return
             retriedVideoIds.remove(videoId)
+            m4aFallbackTriedIds.remove(videoId)
 
             if (loadedSponsorVideoId != videoId) {
                 loadedSponsorVideoId = videoId
@@ -383,6 +411,7 @@ class MusicWallahPlaybackService : MediaSessionService() {
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            bufferingWatchdogJob?.cancel()
             val exo = activePlayer()
             val currentItem = exo.currentMediaItem ?: return
             val videoId = currentItem.mediaId.takeIf { it.isNotBlank() } ?: return
@@ -391,7 +420,11 @@ class MusicWallahPlaybackService : MediaSessionService() {
                 ?: PlaybackMode.AUDIO_ONLY
             val subLang = currentItem.mediaMetadata.extras?.getString(PlayerConstants.EXTRA_SUBTITLE_LANG)
 
-            if (retriedVideoIds.add(videoId)) {
+            if (m4aFallbackTriedIds.add(videoId)) {
+                appScope.launch {
+                    fallbackToM4aOrMuxed(exo, videoId, mode, subLang)
+                }
+            } else if (retriedVideoIds.add(videoId)) {
                 appScope.launch {
                     streamResolverRepository.invalidateCache(videoId)
                     switchActiveItemSourceAsync(exo, mode, subLang, forceRefresh = true, autoPlay = true)
@@ -402,6 +435,62 @@ class MusicWallahPlaybackService : MediaSessionService() {
                     preferencesStore.setPlaybackMode(PlaybackMode.AUDIO_ONLY)
                     switchActiveItemSourceAsync(exo, PlaybackMode.AUDIO_ONLY, null, forceRefresh = true, autoPlay = true)
                 }
+            }
+        }
+
+        private suspend fun fallbackToM4aOrMuxed(
+            exo: ExoPlayer,
+            videoId: String,
+            mode: PlaybackMode,
+            subLang: String?,
+        ) {
+            val bundle = streamResolverRepository.resolveStreams(videoId, forceRefresh = false).getOrNull()
+                ?: streamResolverRepository.resolveStreams(videoId, forceRefresh = true).getOrNull()
+                ?: return
+            val m4a = bundle.audioStreams.firstOrNull {
+                it.mimeType.contains("mp4", ignoreCase = true) || it.codec.contains("mp4a", ignoreCase = true)
+            }
+            val muxed = bundle.videoStreams.firstOrNull { !it.isVideoOnly }
+            val fallbackUrl = m4a?.url ?: muxed?.url ?: return
+            val fallbackMime = m4a?.mimeType ?: muxed?.mimeType ?: "audio/mp4"
+
+            mediaSourceFactory.publishSnapshot(
+                ActiveStreamSnapshot(
+                    bundle = bundle.copy(debugSourceLabel = "${bundle.debugSourceLabel} (M4A/Muxed fallback)"),
+                    mode = PlaybackMode.AUDIO_ONLY,
+                    audioBitrateKbps = m4a?.averageBitrateKbps ?: 128,
+                    videoHeight = null,
+                ),
+            )
+
+            withContext(mainDispatcher) {
+                val idx = exo.currentMediaItemIndex
+                val cur = exo.currentMediaItem ?: return@withContext
+                if (cur.mediaId != videoId) return@withContext
+                val updatedExtras = Bundle(cur.mediaMetadata.extras ?: Bundle.EMPTY).apply {
+                    putString(PlayerConstants.EXTRA_PLAYBACK_MODE, PlaybackMode.AUDIO_ONLY.name)
+                    putString(PlayerConstants.EXTRA_RESOLVED_AUDIO_URL, fallbackUrl)
+                    putString(PlayerConstants.EXTRA_RESOLVED_AUDIO_MIME, fallbackMime)
+                    remove(PlayerConstants.EXTRA_RESOLVED_VIDEO_URL)
+                    remove(PlayerConstants.EXTRA_RESOLVED_VIDEO_MIME)
+                    remove(PlayerConstants.EXTRA_RESOLVED_VIDEO_ONLY)
+                }
+                val fallbackUri = android.net.Uri.parse(fallbackUrl)
+                val updatedItem = cur.buildUpon()
+                    .setUri(fallbackUri)
+                    .setMimeType(fallbackMime)
+                    .setMediaMetadata(cur.mediaMetadata.buildUpon().setExtras(updatedExtras).build())
+                    .setRequestMetadata(
+                        MediaItem.RequestMetadata.Builder()
+                            .setMediaUri(fallbackUri)
+                            .setExtras(updatedExtras)
+                            .build(),
+                    )
+                    .build()
+                exo.replaceMediaItem(idx, updatedItem)
+                exo.playWhenReady = true
+                exo.prepare()
+                exo.play()
             }
         }
     }

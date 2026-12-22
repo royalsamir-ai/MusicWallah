@@ -68,6 +68,9 @@ class MusicWallahMediaSourceFactory @Inject constructor(
         .setDefaultRequestProperties(
             mapOf(
                 "Accept" to "*/*",
+                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Origin" to "https://www.youtube.com",
+                "Referer" to "https://www.youtube.com/",
             ),
         )
 
@@ -375,6 +378,12 @@ private class ChunkedRangeDataSource(
                 onHttpStatus(urlStr, statusLabel)
                 len
             } catch (e: HttpDataSource.InvalidResponseCodeException) {
+                if (e.responseCode == 403 && host.contains("googlevideo.com", ignoreCase = true) &&
+                    (dataSpec.length == C.LENGTH_UNSET.toLong() || dataSpec.length > CHUNK_SIZE)
+                ) {
+                    runCatching { upstream.close() }
+                    return openChunked(dataSpec)
+                }
                 onHttpStatus(urlStr, "HTTP ${e.responseCode}")
                 throw e
             } catch (e: Throwable) {
@@ -383,6 +392,10 @@ private class ChunkedRangeDataSource(
             }
         }
 
+        return openChunked(dataSpec)
+    }
+
+    private fun openChunked(dataSpec: DataSpec): Long {
         chunkedMode = true
         baseSpec = dataSpec
         currentPos = dataSpec.position

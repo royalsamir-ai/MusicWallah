@@ -117,6 +117,12 @@ class PlaybackController @Inject constructor(
                         debugStreamUrl = dbg.streamUrl,
                         debugHttpStatus = dbg.httpStatus,
                         debugPlayerError = dbg.resolverError ?: current.debugPlayerError,
+                        playerStatusLabel = when {
+                            dbg.resolverError != null -> dbg.resolverError
+                            current.isPlaying -> "Playing (${dbg.httpStatus})"
+                            current.isBuffering && dbg.httpStatus.startsWith("HTTP") -> "Buffering (${dbg.httpStatus})..."
+                            else -> current.playerStatusLabel
+                        },
                     )
                 }
             }
