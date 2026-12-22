@@ -2,6 +2,7 @@ package com.musicwallah.core.extractor
 
 import android.net.Uri
 import com.musicwallah.core.common.IoDispatcher
+import com.musicwallah.core.common.ParsedMediaLink
 import com.musicwallah.core.common.YouTubeUrlParser
 import com.musicwallah.core.network.ApiOkHttp
 import kotlinx.coroutines.CoroutineDispatcher
@@ -49,7 +50,7 @@ class MediaRepository @Inject constructor(
     suspend fun resolvePlayableMedia(mediaUrl: String): MediaStreamResult = withContext(ioDispatcher) {
         ensureNewPipeInitialized()
 
-        val videoId = YouTubeUrlParser.extractVideoId(mediaUrl)
+        val videoId = (YouTubeUrlParser.parse(mediaUrl) as? ParsedMediaLink.Video)?.videoId
             ?: mediaUrl.takeIf { !it.startsWith("http", ignoreCase = true) }
 
         if (videoId != null) {
